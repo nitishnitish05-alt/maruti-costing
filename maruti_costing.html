@@ -227,7 +227,7 @@ function SKUMapTool({products,variants}){
   const[choice,setChoice]=useState({});
   const[busy,setBusy]=useState(false);
   const[msg,setMsg]=useState(null);
-  const[showMapped,setShowMapped]=useState(false);
+  const[showMapped,setShowMapped]=useState(false);const[unlinked,setUnlinked]=useState({});
   const flash=(text,type)=>{setMsg({text,type:type||'info'});setTimeout(()=>setMsg(null),6000);};
   const loadSkus=async()=>{
     if(!_loadingDb){flash('Loading App connection not available','error');return;}
@@ -244,15 +244,15 @@ function SKUMapTool({products,variants}){
     if(!skus)return{};
     const out={};
     skus.forEach(function(s){
-      if(s.costingVariantId)return;
+      if(s.costingVariantId&&!unlinked[s.id])return;
       out[s.id]=_mtSuggest(s,products,variants);
     });
     return out;
-  },[skus,products,variants]);
+  },[skus,products,variants,unlinked]);
   const confirmOne=(skuId,variantId)=>{
     if(!variantId){flash('Pick a variant first','warn');return;}
     const dupPending=Object.keys(pending).find(k=>pending[k]===variantId&&String(k)!==String(skuId));
-    const dupExisting=(skus||[]).find(s=>s.costingVariantId===variantId);
+    const dupExisting=(skus||[]).find(s=>s.costingVariantId===variantId&&!unlinked[s.id]);
     if(dupPending||dupExisting){flash('\u26a0\ufe0f That variant is already linked to another SKU \u2014 check for duplicates','warn');return;}
     setPending(p=>Object.assign({},p,{[skuId]:variantId}));
     setSkipped(sk=>{const c=Object.assign({},sk);delete c[skuId];return c;});
@@ -264,10 +264,12 @@ function SKUMapTool({products,variants}){
   const undoOne=(skuId)=>{
     setPending(p=>{const c=Object.assign({},p);delete c[skuId];return c;});
     setSkipped(sk=>{const c=Object.assign({},sk);delete c[skuId];return c;});
+    setUnlinked(u=>{const c=Object.assign({},u);delete c[skuId];return c;});
   };
   const saveAll=async()=>{
     const entries=Object.entries(pending);
-    if(!entries.length){flash('No confirmed mappings to save','warn');return;}
+    const unlinkOnly=Object.keys(unlinked).filter(k=>!pending[k]).length;
+    if(!entries.length&&!unlinkOnly){flash('No confirmed mappings to save','warn');return;}
     if(!_loadingDb){flash('Loading App connection not available','error');return;}
     setBusy(true);
     try{
@@ -275,7 +277,15 @@ function SKUMapTool({products,variants}){
       const snap=await ref.get();
       const live=(snap.exists&&snap.data().list)?snap.data().list.slice():[];
       const todayStr=new Date().toISOString().split('T')[0];
-      let applied=0;
+      let applied=0,unlinkedCount=0;
+      Object.keys(unlinked).forEach(function(skuId){
+        if(pending[skuId])return; // re-mapped — pending overwrite handles it
+        const i=live.findIndex(function(s){return String(s.id)===String(skuId);});
+        if(i<0)return;
+        const cp=Object.assign({},live[i]);
+        delete cp.costingVariantId;delete cp.fillWeightG;delete cp.pouchesPerUnit;delete cp.weightPerUnitKg;delete cp.mrp;delete cp.source;delete cp.mappedAt;delete cp.syncedAt;delete cp.weightHistory;
+        live[i]=cp;unlinkedCount++;
+      });
       entries.forEach(function([skuId,variantId]){
         const i=live.findIndex(function(s){return String(s.id)===String(skuId);});
         if(i<0)return;
@@ -299,13 +309,12 @@ function SKUMapTool({products,variants}){
       await ref.set({list:live});
       setSkus(live);
       setPending({});
-      flash('\u2705 Saved '+applied+' mapping(s) to Loading App','success');
+      flash('\u2705 Saved '+applied+' mapping(s)'+(unlinkedCount?' + '+unlinkedCount+' unlink(s)':'')+' to Loading App','success');setUnlinked({});
     }catch(e){flash('\u274c Save failed: '+e.message+' \u2014 nothing was changed if this was a read error','error');}
     finally{setBusy(false);}
   };
   const msgColors={info:{bg:'#dbeafe',c:'#1e40af'},success:{bg:'#dcfce7',c:'#166534'},warn:{bg:'#fef3c7',c:'#92400e'},error:{bg:'#fee2e2',c:'#991b1b'}};
-  const mapped=(skus||[]).filter(s=>s.costingVariantId);
-  const unmapped=(skus||[]).filter(s=>!s.costingVariantId);
+  const mapped=(skus||[]).filter(s=>s.costingVariantId&&!unlinked[s.id]);const unmapped=(skus||[]).filter(s=>!s.costingVariantId||unlinked[s.id]);
   const pendingCount=Object.keys(pending).length;
   return React.createElement(Card,null,React.createElement("div",{style:{display:'flex',flexDirection:'column',gap:'12px'}},
     React.createElement(SecHdr,{title:"\ud83d\udd17 Map SKUs \u2192 Loading App"}),
@@ -352,11 +361,11 @@ function SKUMapTool({products,variants}){
           const v=variants.find(x=>x.id===s.costingVariantId);
           return React.createElement("div",{key:s.id,style:{border:'1px solid #bbf7d0',borderRadius:'10px',padding:'8px 10px',background:'#f0fdf4'}},
             React.createElement("div",{style:{fontSize:'12px',fontWeight:'700'}},s.name),
-            React.createElement("div",{style:{fontSize:'11px',color:'#166534'}},"\u2713 "+(v?_mtVarLabel(v,products):'variant '+s.costingVariantId)+(s.weightPerUnitKg?' \u00b7 '+s.weightPerUnitKg+' kg/unit':''))
+            React.createElement("div",{style:{display:'flex',justifyContent:'space-between',alignItems:'center'}},React.createElement("div",{style:{fontSize:'11px',color:'#166534'}},"\u2713 "+(v?_mtVarLabel(v,products):'variant '+s.costingVariantId)+(s.weightPerUnitKg?' \u00b7 '+s.weightPerUnitKg+' kg/unit':'')),React.createElement(Btn,{sm:true,v:"secondary",onClick:()=>setUnlinked(u=>Object.assign({},u,{[s.id]:true}))},"\ud83d\udd04 Re-map"))
           );
         })
       ),
-      React.createElement(Btn,{onClick:saveAll,disabled:busy||!pendingCount,full:true},busy?'Saving\u2026':'\ud83d\udcbe Save '+(pendingCount?pendingCount+' mapping(s)':'(nothing pending)')+' to Loading App')
+      React.createElement(Btn,{onClick:saveAll,disabled:busy||(!pendingCount&&!Object.keys(unlinked).length),full:true},busy?'Saving\u2026':'\ud83d\udcbe Save '+(pendingCount?pendingCount+' mapping(s)':'')+(Object.keys(unlinked).filter(k=>!pending[k]).length?(pendingCount?' + ':'')+Object.keys(unlinked).filter(k=>!pending[k]).length+' unlink(s)':'')+((!pendingCount&&!Object.keys(unlinked).length)?'(nothing pending)':'')+' to Loading App')
     )
   ));
 }
