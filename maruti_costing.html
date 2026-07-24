@@ -266,6 +266,47 @@ function SKUMapTool({products,variants}){
     setSkipped(sk=>{const c=Object.assign({},sk);delete c[skuId];return c;});
     setUnlinked(u=>{const c=Object.assign({},u);delete c[skuId];return c;});
   };
+  // Re-push category/weight fields onto ALREADY-mapped SKUs (backfill).
+  // Matches by costingVariantId only — never changes which variant an SKU maps to,
+  // never renames. Safe to run repeatedly.
+  const refreshMapped=async()=>{
+    if(!_loadingDb){flash('Loading App connection not available','error');return;}
+    setBusy(true);
+    try{
+      const ref=_loadingDb.collection('config').doc('skus');
+      const snap=await ref.get();
+      const live=(snap.exists&&snap.data().list)?snap.data().list.slice():[];
+      const todayStr=new Date().toISOString().split('T')[0];
+      let n=0,missing=0;
+      live.forEach(function(s,i){
+        if(!s.costingVariantId)return;
+        const v=variants.find(function(x){return x.id===s.costingVariantId;});
+        if(!v){missing++;return;}
+        const st=_mtVariantStructure(v);
+        const tp=st.inner&&st.outer?st.inner*st.outer:st.total;
+        const fg=Number(v.fillWeightG)||0;
+        const pr=products.find(function(p){return p.id===v.productId;})||{};
+        live[i]=Object.assign({},s,{
+          fillWeightG:fg,
+          pouchesPerUnit:tp,
+          weightPerUnitKg:Math.round(fg*tp)/1000,
+          mrp:Number(v.mrp)||0,
+          category:pr.category||v.category||'',
+          productName:pr.name||v.productName||'',
+          subVariety:pr.subVariety||'',
+          packingType:v.packingType||'',
+          source:'costing_app',
+          syncedAt:todayStr
+        });
+        n++;
+      });
+      if(!n){flash('No mapped SKUs to refresh','warn');setBusy(false);return;}
+      await ref.set({list:live});
+      setSkus(live);
+      flash('\u2705 Refreshed '+n+' mapped SKU(s)'+(missing?' \u00b7 '+missing+' variant(s) not found in Costing':''),'success');
+    }catch(e){flash('\u274c Refresh failed: '+e.message,'error');}
+    finally{setBusy(false);}
+  };
   const saveAll=async()=>{
     const entries=Object.entries(pending);
     const unlinkOnly=Object.keys(unlinked).filter(k=>!pending[k]).length;
@@ -294,12 +335,17 @@ function SKUMapTool({products,variants}){
         const st=_mtVariantStructure(v);
         const tp=st.inner&&st.outer?st.inner*st.outer:st.total;
         const fg=Number(v.fillWeightG)||0;
+        const _pr=products.find(function(p){return p.id===v.productId;})||{};
         live[i]=Object.assign({},live[i],{
           costingVariantId:variantId,
           fillWeightG:fg,
           pouchesPerUnit:tp,
           weightPerUnitKg:Math.round(fg*tp)/1000,
           mrp:Number(v.mrp)||0,
+          category:_pr.category||v.category||'',
+          productName:_pr.name||v.productName||'',
+          subVariety:_pr.subVariety||'',
+          packingType:v.packingType||'',
           source:'costing_app',
           mappedAt:todayStr,
           syncedAt:todayStr
@@ -325,7 +371,7 @@ function SKUMapTool({products,variants}){
       React.createElement("div",{style:{display:'flex',gap:'8px',flexWrap:'wrap',alignItems:'center'}},
         React.createElement("div",{style:{fontSize:'12px',fontWeight:'700',color:'#374151'}},unmapped.length+" unmapped \u00b7 "+mapped.length+" mapped \u00b7 "+pendingCount+" pending"),
         React.createElement(Btn,{sm:true,v:"secondary",onClick:loadSkus,disabled:busy},"\ud83d\udd04 Reload"),
-        React.createElement(Btn,{sm:true,v:"secondary",onClick:()=>setShowMapped(m=>!m)},showMapped?'Hide mapped':'Show mapped')
+        React.createElement(Btn,{sm:true,v:"secondary",onClick:()=>setShowMapped(m=>!m)},showMapped?'Hide mapped':'Show mapped'),React.createElement(Btn,{sm:true,v:"secondary",onClick:refreshMapped,disabled:busy},"\ud83d\udd04 Refresh mapped data")
       ),
       React.createElement("div",{style:{maxHeight:'55vh',overflowY:'auto',display:'flex',flexDirection:'column',gap:'8px'}},
         unmapped.map(function(s){
