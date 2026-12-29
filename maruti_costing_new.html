@@ -10,6 +10,7 @@
   It reads the old app's lists live and saves only to its own lists (names starting with new_).
   Version 2, 29 Dec 2026: profit = selling price without GST - cost. The GST to claim or to pay has its own field.
   Version 3, 29 Dec 2026: search and filters (type, pack size) on What-if and All packs, ingredient search on What-if.
+  Version 4, 29 Dec 2026: items for a recipe are found by typing, too.
   Parts: 1 calculations, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 8 recipe sheets, 9 frame.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -83,6 +84,7 @@ main{min-width:0;padding:1rem 1.5rem 1.25rem;display:flex;flex-direction:column;
 .find input{border:0;outline:0;background:transparent;width:100%;min-width:0}
 .find .icon{color:var(--mut);width:1.0625rem;height:1.0625rem}
 .find.wide{flex:none;width:100%}
+.find.wrong{border-color:var(--bad);background:var(--bad-bg)}
 .choose{margin-top:.375rem;max-height:15rem;overflow-y:auto;border:1px solid var(--line);border-radius:.5rem}
 .choose>div{display:flex;justify-content:space-between;gap:.75rem;padding:.5rem .75rem;border-bottom:1px solid var(--line);cursor:pointer}
 .choose>div:last-child{border-bottom:0}
@@ -187,7 +189,9 @@ fieldset.lock.stack{display:flex}
 .choice input{margin-top:.25rem;accent-color:var(--pri)}
 .choice .small{display:block;color:var(--mut)}
 .addbar{display:flex;flex-wrap:wrap;align-items:center;gap:.625rem;padding:.75rem 1rem;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg)}
-.addbar select{flex:1 1 9rem}
+.addbar .find{flex:1 1 12rem;width:auto}
+.card:has(#add-item:focus) .err{color:var(--mut)} /* while an item is being typed, "nothing chosen yet" is no reason for red */
+.addbar .choose{flex:1 0 100%;order:9;margin-top:0;background:var(--card)}
 .totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.75rem;padding:.875rem 1rem}
 .totals .small{color:var(--mut)}
 .totals b{display:block;font-size:1.1875rem;font-weight:600}
@@ -1283,22 +1287,42 @@ function usePackFilter(c, page) {
     bar: html`<${Pick} label="Type" value=${t} options=${types} onChange=${setType} /><${Pick} label="Pack size" value=${s} options=${sizes} onChange=${setSize} />`,
   };
 }
-// A search box that adds something: type a few letters and choose from the list below it. The arrow keys, Enter and Esc work too.
-function AddBySearch({ label, items, empty, onPick }) { // items: [{ id, name, note }]
-  const [q, setQ] = useState(''), [open, setOpen] = useState(false), [at, setAt] = useState(0), listRef = useRef();
+// A search box with a list below it: type a few letters and choose. The arrow keys, Enter, Tab and Esc work too. The list opens on a click or on typing.
+// items: [{ id, name, note }]. In a form that is saved later, the form itself keeps the letters (text, onText) and the choice (chosen = its name).
+// So letters without a choice are known to the form from the first key on, and Save can point at them.
+// The list closes only after the mouse button is up again, and stays exactly as it was until then. Otherwise everything around it would move
+// between "button down" and "button up", and the click would miss what was clicked.
+let mouseIsDown = false;
+addEventListener('pointerdown', () => { mouseIsDown = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { mouseIsDown = false; }, true);
+function SearchPick({ id, label, items, empty, onPick, text, onText, chosen = '', bad }) {
+  const inForm = !!onText, [own, setOwn] = useState(''), q = inForm ? text : own, setQ = inForm ? onText : setOwn;
+  const [open, setOpen] = useState(false), [at, setAt] = useState(-1), [held, setHeld] = useState(null), listRef = useRef(), picking = useRef(false), timer = useRef(0);
   // The best match comes first: the exact name, then names that begin with what was typed, then a word that does.
   const want = plainText(q).trim(), rank = (x) => { const t = plainText(x.name).trim(); return !want || t === want ? 0 : t.startsWith(want) ? 1 : /[ (]/.test(t.charAt(t.indexOf(want) - 1)) && t.includes(want) ? 2 : 3; };
-  const found = items.filter((x) => has(x.name, q)).map((x) => [rank(x), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), now = Math.min(at, found.length - 1);
-  const pick = (x) => { if (!x) return; setQ(''); setAt(0); setOpen(false); onPick(x); };
+  const found = items.filter((x) => has(x.name, q)).map((x) => [rank(x), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const now = Math.min(at < 0 && want ? 0 : at, found.length - 1); // marked row. Nothing is marked before the first letter, so a stray Enter chooses nothing.
+  const list = held || { found, now, q };
+  const show = () => { clearTimeout(timer.current); setHeld(null); setOpen(true); };
+  const shut = () => { setHeld(null); setAt(-1); setOpen(false); };
+  const close = () => { if (!mouseIsDown || !open) return shut(); setHeld(list); addEventListener('pointerup', () => { timer.current = setTimeout(shut, 0); }, { once: true, capture: true }); };
+  const pick = (x, left) => { if (!inForm) setOwn(''); close(); picking.current = true; onPick(x, left); picking.current = false; }; // onPick may move the cursor away, which is not "leaving" the box
   const key = (e) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) setOpen(true); else if (found.length) setAt((now + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (open) pick(found[now]); }
-    else if (e.key === 'Escape' && open) { e.preventDefault(); setQ(''); setAt(0); setOpen(false); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) show(); else if (found.length) setAt(e.key === 'ArrowDown' ? (now + 1) % found.length : (Math.max(now, 0) + found.length - 1) % found.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open && now >= 0) pick(found[now]); }
+    else if (e.key === 'Tab' && !e.shiftKey && open && want && now >= 0) { e.preventDefault(); pick(found[now]); }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); if (q) setQ(''); close(); }
   };
-  useEffect(() => { const e = open && listRef.current && listRef.current.children[now]; if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); }, [now, open]);
-  return html`<div><label class="find wide"><${Icon} n="find" /><input type="text" role="combobox" autocomplete="off" aria-label=${label} aria-autocomplete="list" aria-expanded=${String(open)} aria-controls="add-list" aria-activedescendant=${open && found.length ? 'add-' + now : undefined}
-      placeholder=${label} value=${q} onFocus=${() => setOpen(true)} onClick=${() => setOpen(true)} onBlur=${() => setOpen(false)} onInput=${(e) => { setQ(e.target.value); setAt(0); setOpen(true); }} onKeyDown=${key} /></label>
-    ${open && html`<div class="choose" id="add-list" role="listbox" aria-label="Choices" ref=${listRef} onMouseDown=${(e) => e.preventDefault()}>${found.map((x, i) => html`<div key=${x.id} id=${'add-' + i} role="option" aria-selected=${String(i === now)} onClick=${() => pick(x)}><span>${x.name}</span><span class="mut num">${x.note}</span></div>`)}${!found.length && html`<p class="small mut">${empty}</p>`}</div>`}</div>`;
+  const leave = () => {
+    if (picking.current) return;
+    const same = inForm && want ? items.filter((x) => plainText(x.name).trim() === want) : []; // the full name was typed: that is a choice, too
+    if (same.length === 1) pick(same[0], true); else close();
+  };
+  useEffect(() => { if (open && listRef.current) listRef.current.scrollIntoView({ block: 'nearest' }); }, [open]);
+  useEffect(() => { const e = open && now >= 0 && listRef.current && listRef.current.children[now]; if (e) e.scrollIntoView({ block: 'nearest' }); }, [now, open]);
+  return html`<label class=${'find wide' + (bad || (inForm && !open && want) ? ' wrong' : '')}><${Icon} n="find" /><input id=${id} type="text" role="combobox" autocomplete="off" aria-label=${label} aria-autocomplete="list" aria-expanded=${String(open)} aria-controls="pick-list" aria-activedescendant=${open && now >= 0 ? 'pick-' + now : undefined}
+      placeholder=${label} value=${chosen || q} onClick=${(e) => { show(); if (chosen) e.target.select(); }} onBlur=${leave} onInput=${(e) => { setQ(e.target.value); setAt(-1); show(); }} onKeyDown=${key} /></label>
+    ${open && html`<div class="choose" id="pick-list" role="listbox" aria-label="Choices" ref=${listRef} onMouseDown=${(e) => e.preventDefault()}>${list.found.map((x, i) => html`<div key=${x.id} id=${'pick-' + i} role="option" aria-selected=${String(i === list.now)} onClick=${() => pick(x)}><span>${x.name}</span><span class="mut num">${x.note}</span></div>`)}${!list.found.length && html`<p class="small mut">${typeof empty === 'function' ? empty(list.q) : empty}</p>`}</div>`}`;
 }
 function Pop({ title, onClose, children }) {
   const ref = useRef();
@@ -1317,24 +1341,36 @@ const RecipeHead = ({ edit }) => html`<thead><tr><th scope="col">Item</th><th sc
 const RecipeView = ({ rows }) => html`<div class="tbl"><table class="t low flat"><${RecipeHead} /><tbody>${rows.map((r, i) => html`<tr key=${i}><th scope="row">${itemLink(r)}</th><td class="hide-s"><${Kind} type=${r.type} /></td><td class="r">${r.qty > 0 ? kgText(r.qty) : html`<${Chip} kind="bad">No quantity<//>`}</td><td class="r hide-s">${r.rate === null ? html`<${Chip} kind="bad">No rate<//>` : money(r.rate)}</td><td class="r">${money(r.cost)}</td></tr>`)}</tbody></table></div>`;
 const Totals = ({ r, children }) => html`<div class="totals"><div><span class="small">Total input</span><b class="num">${kgText(r.inKg)}</b></div>${children || html`<div><span class="small">Output</span><b class="num">${kgText(r.outKg)}</b></div>`}<div><span class="small">Yield</span><b class="num">${r.yieldPct === null ? DASH : pct(r.yieldPct)}</b></div><div><span class="small">Cost per kg</span><div class="big-n num" style="color:var(--pri)">${r.cost === null ? DASH : RS + money(r.cost)}</div></div></div>`;
 
-const NOT_ADDED = { type: 'rm', item: '', qty: '' };
-// draft = { lines: [{ type, refId, refName, qty }], output, adding }. adding = what is chosen below the list but not added yet. selfId = the sub-recipe being edited, so that it can never end up inside itself.
+const NOT_ADDED = { type: 'rm', item: '', qty: '', text: '' };
+const unfinished = (a) => !!a && !!(a.item || a.qty || (a.text || '').trim()); // something stands below the list that was not added yet
+// draft = { lines: [{ type, refId, refName, qty }], output, adding }. adding = what is chosen or typed below the list but not added yet. selfId = the sub-recipe being edited, so that it can never end up inside itself.
 function RecipeEdit({ c, draft, onChange, selfId, preview }) {
-  const { type, item, qty } = { ...NOT_ADDED, ...draft.adding }, [wrong, setWrong] = useState(false);
-  const setAdding = (patch) => onChange({ ...draft, adding: { type, item, qty, ...patch } });
-  const pickRef = useRef();
+  const { item, qty, text } = { ...NOT_ADDED, ...draft.adding }, [type, setType] = useState((draft.adding || NOT_ADDED).type), [wrong, setWrong] = useState(false);
+  const setAdding = (patch) => onChange({ ...draft, adding: { type, item, qty, text, ...patch } });
+  const cursorTo = (id) => { const e = document.getElementById(id); if (e) e.focus(); }; // at once, so that no key is lost when typing fast
   const used = new Set(draft.lines.map((l) => l.refId));
   const setLine = (i, patch) => onChange({ ...draft, lines: draft.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) });
   const rms = c.rms.filter((r) => !used.has(r.id)).sort(byName);
   const subs = c.subs.filter((s) => !used.has(s.id) && s.id !== selfId && !(selfId && c.wouldLoop(selfId, s.id))).sort(byName);
-  const own = subs.filter((s) => c.isNewSub(s.id)), old = subs.filter((s) => !c.isNewSub(s.id));
-  const costText = (s) => { const x = c.sub(s.id); return s.name + (x.cost === null ? ' (missing data)' : ' (' + RS + money(x.cost) + '/kg)'); };
+  const own = subs.filter((s) => c.isNewSub(s.id)), old = subs.filter((s) => !c.isNewSub(s.id)); // those made in this app come first
+  const offer = { rm: rms.map((r) => ({ id: r.id, name: r.name, note: RS + price(num(r.currentRate)) + '/kg' })),
+    sub: [...own, ...old].map((s) => { const x = c.sub(s.id); return { id: s.id, name: s.name, note: (c.isNewSub(s.id) ? 'This app \u00b7 ' : '') + (x.cost === null ? 'missing data' : RS + money(x.cost) + '/kg') }; }) };
+  const chosen = item ? ((type === 'sub' ? c.getSub(item) : c.getRm(item)) || { name: '' }).name : '';
+  const switchTo = (v) => { setType(v); if (unfinished(draft.adding)) setAdding({ type: v, item: '' }); };
+  const openList = () => { const e = document.getElementById('add-item'); if (e) { e.focus(); e.click(); } };
+  // Nothing found: say why, and look at the other kind too.
+  const whyNot = (q) => {
+    const other = type === 'rm' ? 'sub' : 'rm', there = askedFor(q).length ? offer[other].filter((x) => has(x.name, q)).length : 0;
+    const inList = askedFor(q).length ? preview.rows.find((r) => has(r.name, q)) : null, circle = type === 'sub' && c.subs.find((s) => !used.has(s.id) && !subs.includes(s) && has(s.name, q));
+    return html`${inList ? '\u201c' + inList.name + '\u201d is already in this recipe.' : circle ? (circle.id === selfId ? 'A sub-recipe cannot go into itself.' : '\u201c' + circle.name + '\u201d already uses this sub-recipe, so it cannot go into it.') : askedFor(q).length ? 'No ' + (type === 'sub' ? 'sub-recipe' : 'ingredient') + ' matches.' : 'There is nothing left to add.'}
+      ${there > 0 && html` <button type="button" class="link" onClick=${() => switchTo(other)}>Look in ${other === 'sub' ? 'sub-recipes' : 'ingredients'} (${there})</button>`}`;
+  };
   const add = () => {
-    if (!item || !(typed(qty) > 0)) return setWrong(true);
+    if (!item || !(typed(qty) > 0)) { setWrong(true); return cursorTo(item ? 'add-kg' : 'add-item'); }
     const it = type === 'sub' ? c.getSub(item) : c.getRm(item);
     onChange({ ...draft, lines: [...draft.lines, { type, refId: item, refName: it.name, qty: String(typed(qty)) }], adding: { ...NOT_ADDED, type } });
     setWrong(false);
-    if (pickRef.current) pickRef.current.focus();
+    cursorTo('add-item');
   };
   return html`<div class="tbl"><table class="t low flat"><${RecipeHead} edit />
     <tbody>${draft.lines.length === 0 && html`<tr><td colspan="6" class="empty">Nothing added yet. Choose an item below.</td></tr>`}
@@ -1342,14 +1378,11 @@ function RecipeEdit({ c, draft, onChange, selfId, preview }) {
       <td class="r"><${Num} low style="width:5.5rem" aria-label=${'Quantity of ' + r.name + ' in kg'} value=${l.qty} wrong=${!(typed(l.qty) > 0)} onChange=${(v) => setLine(i, { qty: v })} /> kg</td>
       <td class="r hide-s">${r.rate === null ? html`<${Chip} kind="bad">No rate<//>` : money(r.rate)}</td><td class="r">${money(r.cost)}</td>
       <td class="r"><button type="button" class="x" aria-label=${'Remove ' + r.name} title="Remove" onClick=${() => onChange({ ...draft, lines: draft.lines.filter((_, k) => k !== i) })}>\u00d7</button></td></tr>`; })}</tbody></table></div>
-  <div class="addbar"><${Seg} label="What to add" value=${type} options=${[['rm', 'Ingredient'], ['sub', 'Sub-recipe']]} onChange=${(v) => setAdding({ type: v, item: '' })} />
-    <select ref=${pickRef} class=${'inp' + (wrong && !item ? ' wrong' : '')} aria-label=${type === 'sub' ? 'Sub-recipe to add' : 'Ingredient to add'} value=${item} onChange=${(e) => setAdding({ item: e.target.value })}>
-      <option value="">${type === 'sub' ? 'Choose a sub-recipe' : 'Choose an ingredient'}</option>
-      ${type === 'rm' ? rms.map((r) => html`<option key=${r.id} value=${r.id}>${r.name + ' (' + RS + price(num(r.currentRate)) + '/kg)'}</option>`)
-        : html`${own.length > 0 && html`<optgroup label="Made in this app">${own.map((s) => html`<option key=${s.id} value=${s.id}>${costText(s)}</option>`)}</optgroup>`}${old.length > 0 && html`<optgroup label="From the old app">${old.map((s) => html`<option key=${s.id} value=${s.id}>${costText(s)}</option>`)}</optgroup>`}`}
-    </select>
-    <${Num} style="width:5rem" placeholder="kg" aria-label="Quantity in kg" value=${qty} wrong=${(wrong || qty !== '') && !(typed(qty) > 0)} onChange=${(v) => setAdding({ qty: v })} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
-    <button type="button" class=${'btn' + (item || qty ? ' pri' : '')} onClick=${add}>Add</button>${(item || qty) && html`<button type="button" class="link quiet small" onClick=${() => { setWrong(false); setAdding({ item: '', qty: '' }); }}>Clear</button>`}</div>
+  <div class="addbar"><${Seg} label="What to add" value=${type} options=${[['rm', 'Ingredient'], ['sub', 'Sub-recipe']]} onChange=${(v) => { switchTo(v); openList(); }} />
+    <${SearchPick} id="add-item" label=${type === 'sub' ? 'Search sub-recipes to add' : 'Search ingredients to add'} items=${offer[type]} empty=${whyNot} chosen=${chosen} text=${text} bad=${wrong && !item}
+      onText=${(v) => setAdding({ text: v, item: '' })} onPick=${(x, left) => { setWrong(false); setAdding({ item: x.id, text: '' }); if (!left) cursorTo('add-kg'); }} />
+    <${Num} id="add-kg" style="width:5rem" placeholder="kg" aria-label="Quantity in kg" value=${qty} wrong=${(wrong || qty !== '') && !(typed(qty) > 0)} onChange=${(v) => setAdding({ qty: v })} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+    <button type="button" class=${'btn' + (item || qty ? ' pri' : '')} onClick=${add}>Add</button>${unfinished(draft.adding) && html`<button type="button" class="link quiet small" onClick=${() => { setWrong(false); setAdding({ item: '', qty: '', text: '' }); }}>Clear</button>`}</div>
   <${Totals} r=${preview}><label class="small">Output in kg<br /><${Num} low style="width:6.25rem;font-weight:600;margin-top:.1875rem" value=${draft.output} wrong=${!(typed(draft.output) > 0)} onChange=${(v) => onChange({ ...draft, output: v })} /></label><//>
   ${preview.yieldPct > 100 && draft.lines.every((l) => typed(l.qty) > 0) && html`<div style="padding:0 1rem .875rem"><div class="note warn"><span>The output is more than the input. Please check the kg.</span></div></div>`}`;
 }
@@ -1361,6 +1394,7 @@ const sameRecipe = (draft, bom, output) => typed(draft.output) === num(output) &
 // What still stops a recipe from being saved, in words. '' = ready.
 function recipeProblem(c, draft, selfId) {
   const w = draft.adding;
+  if (w && !w.item && (w.text || '').trim()) return '\u201c' + w.text.trim() + '\u201d is typed, but no item is chosen. Choose one from the list, or press Clear.';
   if (w && (w.item || w.qty)) return (w.item ? '\u201c' + ((w.type === 'sub' ? c.getSub(w.item) : c.getRm(w.item)) || {}).name + '\u201d is chosen but not added yet.' : 'You typed a quantity but did not add an item.') + ' Press Add, or Clear.';
   if (!draft.lines.length) return 'Add at least one item.';
   if (draft.lines.some((l) => !(typed(l.qty) > 0))) return 'Every item needs a quantity in kg.';
@@ -1562,6 +1596,8 @@ function Products({ c, id, mode }) {
       <div class="stack stick" ref=${ref}>${pick && c.getProduct(pick) ? html`<${ProductDetail} key=${pick} c=${c} id=${pick} mode=${mode} onPrint=${() => setPrinting([{ kind: 'product', id: pick }])} />` : html`<div class="card empty">${pick ? 'This product is no longer in the old app.' : 'Choose a product.'}</div>`}</div></div></div>
     ${printing && html`<${PrintBox} c=${c} items=${printing} onClose=${() => setPrinting(null)} />`}`;
 }
+// True when a draft holds nothing that is not stored already: then "Not saved" must not stay on the screen.
+const nothingNew = (d, bom, output, s) => !unfinished(d.adding) && (d.rev || 0) === (s.rev || 0) && (d.mark || null) === (s.mark || null) && d.output === show(output) && JSON.stringify(d.lines) === JSON.stringify(toLines(bom));
 function ProductDetail({ c, id, mode, onPrint }) {
   const p = c.getProduct(id), ver = c.getVersion(id) || null, r = c.product(id);
   const [draft, setDraft] = useDraft('recipe:' + id);
@@ -1593,7 +1629,7 @@ function ProductDetail({ c, id, mode, onPrint }) {
     ${ver && html`<div class="row" style="padding:0 1rem .75rem"><span class="small mut">Recipe used for costing</span><${Seg} label="Recipe used for costing" value=${ver.use ? 'new' : 'old'} options=${[['old', 'Old app'], ['new', 'This app']]} disabled=${busy} onChange=${(v) => setUse(v === 'new')} /><div class="grow"></div><button type="button" class="link quiet small" onClick=${() => setAsk('delete')}>Delete this app\u2019s version</button></div>`}
     ${parkedVer && html`<p class="small mut" style="padding:0 1rem .75rem">This is the old app\u2019s recipe. This app\u2019s version is kept${draft ? ', with your unsaved changes' : ''}. Choose \u201cThis app\u201d to see or change it.</p>`}
     ${changedInOld && html`<div style="padding:0 1rem .75rem"><div class="note warn"><span>The recipe was changed in the old app after this version was made.</span><button type="button" class="btn" onClick=${() => setDraft({ ...now, mark: recipeMark(p) })}>Keep mine</button><button type="button" class="btn" onClick=${() => setAsk('restart')}>Start from the old one</button></div></div>`}
-    ${now ? html`<${RecipeEdit} c=${c} draft=${now} onChange=${(d) => setDraft({ ...now, ...d })} preview=${pre} />
+    ${now ? html`<${RecipeEdit} c=${c} draft=${now} onChange=${(d) => { const n = { ...now, ...d }; setDraft(ver && nothingNew(n, ver.bom, ver.batchOutputKg, ver) ? null : n); }} preview=${pre} />
         ${draft && problem && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}
         <details style="padding:0 1rem .875rem"><summary class="small mut" style="cursor:pointer">Old app\u2019s recipe: ${oldCost.cost === null ? 'missing data' : RS + money(oldCost.cost) + ' per kg'}</summary><div style="margin-top:.5rem"><${RecipeView} rows=${oldCost.rows} /></div></details>`
       : html`<${RecipeView} rows=${r.rows} /><${Totals} r=${r} />`}
@@ -1648,7 +1684,7 @@ function SubEdit({ c, id, onPrint }) { // a sub-recipe of this app: change, save
   const [save, busy] = useSave();
   const [ask, setAsk] = useState('');
   const d = draft || (s ? { name: s.name, type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg), rev: s.rev || 0, copyOf: s.copyOf || null, mark: s.mark || null } : { name: '', type: 'blending', lines: [], output: '', rev: 0 });
-  const change = (patch) => setDraft({ ...d, ...patch });
+  const change = (patch) => { const n = { ...d, ...patch }; setDraft(s && nothingNew(n, s.bom, s.outputKg, s) && n.name === s.name && n.type === (s.type || 'frying') && (n.copyOf || null) === (s.copyOf || null) ? null : n); };
   const selfId = isNew ? null : id, pre = previewOf(c, d, selfId, d.name.trim() || 'This recipe');
   const twin = c.subs.find((o) => o.id !== id && o.name.trim().toLowerCase() === d.name.trim().toLowerCase());
   const problem = !d.name.trim() ? 'Type a name.' : twin ? 'The name \u201c' + twin.name + '\u201d is already used' + (c.isNewSub(twin.id) ? '' : ' in the old app') + '. Choose another name.' : recipeProblem(c, d, selfId);
@@ -1670,7 +1706,7 @@ function SubEdit({ c, id, onPrint }) { // a sub-recipe of this app: change, save
         ${!isNew && html`<button type="button" class="btn low" onClick=${() => setAsk('delete')}>Delete</button>`}
         <button type="button" class="btn pri low" disabled=${busy || !draft || !!problem} onClick=${doSave}>${busy ? 'Saving\u2026' : 'Save'}</button></div>
       ${sourceChanged && html`<div style="padding:0 1rem .75rem"><div class="note warn"><span>This is a copy of \u201c${source.name}\u201d, which was changed in the old app later.</span><button type="button" class="btn" onClick=${() => change({ mark: sourceMark })}>Keep mine</button><button type="button" class="btn" onClick=${() => setAsk('restart')}>Copy it again</button></div></div>`}
-      <${RecipeEdit} c=${c} draft=${d} selfId=${selfId} onChange=${(n) => setDraft({ ...d, ...n })} preview=${pre} />
+      <${RecipeEdit} c=${c} draft=${d} selfId=${selfId} onChange=${change} preview=${pre} />
       ${draft && problem && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section></fieldset>
     ${d.lines.length > 0 && html`<${Faults} items=${pre.faults.filter((f) => f.go)} />`}
     ${!isNew && html`<${UsedIn} c=${c} id=${id} />`}
@@ -1742,7 +1778,7 @@ function WhatIf({ c, input, mode, setMode }) {
       <section class="card pad"><h2>If these rates change</h2><div style="margin-top:.375rem">
         ${rates.map((x, i) => { const r = c.getRm(x.id); if (!r) return null; const n = typed(x.to), was = num(r.currentRate), ch = n > 0 && was > 0 ? ((n - was) / was) * 100 : null; return html`<div class="line" key=${x.id} style="align-items:center"><span>${r.name}<span class="small mut num">now ${RS + price(was)}${ch !== null && Math.abs(ch) >= 0.05 ? ', ' + (ch > 0 ? '+' : MINUS) + Math.abs(ch).toFixed(1) + '%' : ''}</span></span>
           <span class="row" style="gap:.25rem;flex-wrap:nowrap"><${Num} low id=${'rate-' + x.id} style="width:5.5rem" aria-label=${'New rate of ' + r.name} placeholder="₹/kg" value=${x.to} wrong=${x.to !== '' && !(n > 0)} onChange=${(to) => setRates(rates.map((y, k) => (k === i ? { ...y, to } : y)))} /><button type="button" class="x" aria-label=${'Remove ' + r.name} onClick=${() => setRates(rates.filter((_, k) => k !== i))}>\u00d7</button></span></div>`; })}
-        <div style="margin-top:.625rem"><${AddBySearch} label="Search ingredients" empty="No ingredient matches." items=${left.map((r) => ({ id: r.id, name: r.name, note: RS + price(num(r.currentRate)) }))} onPick=${(r) => { justAdded.current = r.id; setRates([...rates, { id: r.id, to: '' }]); }} /></div></div></section>
+        <div style="margin-top:.625rem"><${SearchPick} label="Search ingredients" empty="No ingredient matches." items=${left.map((r) => ({ id: r.id, name: r.name, note: RS + price(num(r.currentRate)) }))} onPick=${(r) => { justAdded.current = r.id; setRates([...rates, { id: r.id, to: '' }]); }} /></div></div></section>
       <section class="card pad"><h2>For every bori, bag and box</h2><div>
         <label class="field"><span>Extra scheme</span><span class="unit"><${Num} value=${scheme} wrong=${Number.isNaN(sN)} onChange=${setScheme} /><span>₹</span></span></label>
         <label class="field"><span>Extra freight</span><span class="unit"><${Num} value=${freight} wrong=${Number.isNaN(fN)} onChange=${setFreight} /><span>₹</span></span></label></div><p class="small mut">Put a minus sign for less. Nothing on this page is saved.</p></section></div>
