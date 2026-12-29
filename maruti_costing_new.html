@@ -1,0 +1,1869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Maruti Costing (new)</title>
+<!--
+  New Costing app, trial version. A separate file from maruti_costing.html, which it does not change.
+  It reads the old app's lists live and saves only to its own lists (names starting with new_).
+  Parts: 1 calculations, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 8 recipe sheets, 9 frame.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* ---------- colours: three themes, switched in Settings ---------- */
+:root,[data-colour="blue"]{--side:#12284C;--side-on:#25427A;--side-ink:#FFFFFF;--side-mut:#B9C7E0;--bg:#F1F5FA;--card:#FFFFFF;--line:#D8E0EC;--ink:#14213A;--mut:#4F5E78;--pri:#1B56B8;--pri-ink:#FFFFFF;--pri-bg:#E6EEFB;--ok:#0A6340;--ok-bg:#DAF2E5;--warn:#7E4500;--warn-bg:#FCE9C8;--bad:#A01616;--bad-bg:#FBDDDB}
+[data-colour="peacock"]{--side:#0D444C;--side-on:#1B6570;--side-ink:#FFFFFF;--side-mut:#B5D3D5;--bg:#EFF6F5;--card:#FFFFFF;--line:#D2E1E0;--ink:#102D33;--mut:#47636A;--pri:#0B6873;--pri-ink:#FFFFFF;--pri-bg:#DDF0F1;--ok:#256B12;--ok-bg:#E0F2D6;--warn:#7E4500;--warn-bg:#FCE9C8;--bad:#A01616;--bad-bg:#FBDDDB}
+[data-colour="night"]{color-scheme:dark;--side:#0C1220;--side-on:#26344D;--side-ink:#F2F6FD;--side-mut:#A9B7CE;--bg:#111826;--card:#1A2434;--line:#303E55;--ink:#EAF0FA;--mut:#A7B4CA;--pri:#7FB0FF;--pri-ink:#0C1220;--pri-bg:#22345A;--ok:#86E2B5;--ok-bg:#143F2E;--warn:#FFCB7A;--warn-bg:#46320F;--bad:#FFA8A1;--bad-bg:#511F1F}
+
+/* ---------- basics. All sizes are in rem, and 1rem grows a little with the screen, so every page fills any laptop or desktop ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html{font-size:clamp(14.5px,11.2px + .3515vw,22px);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans','Segoe UI',system-ui,'Nirmala UI',sans-serif;font-size:.9375rem;line-height:1.4}
+h1,h2,h3,p{margin:0}
+h1{font-size:1.5rem;font-weight:700;line-height:1.2}
+h2{font-size:1rem;font-weight:600;line-height:1.3}
+h2.big{font-size:1.1875rem;font-weight:700}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mut{color:var(--mut)}
+.small{font-size:.8125rem}
+.right{text-align:right}
+.grow{flex:1}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem}
+.stack{display:flex;flex-direction:column;gap:.875rem;min-width:0}
+
+/* ---------- frame ---------- */
+.shell{display:grid;grid-template-columns:13.25rem minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;background:var(--side);color:var(--side-ink);padding:1.125rem .75rem .875rem;display:flex;flex-direction:column;gap:.25rem}
+.brand{padding:.125rem .625rem 1.125rem;font-size:1.1875rem;font-weight:700;line-height:1.2}
+.side nav{display:flex;flex-direction:column;gap:.25rem}
+.side nav a{display:flex;align-items:center;gap:.6875rem;height:2.625rem;padding:0 .625rem;border-radius:.5rem;color:var(--side-mut);white-space:nowrap}
+.side nav a:hover{background:var(--side-on);text-decoration:none}
+.side nav a[aria-current="page"]{background:var(--side-on);color:var(--side-ink);font-weight:600}
+.side :focus-visible{outline-color:var(--side-ink)}
+.side .dot{width:.5rem;height:.5rem;border-radius:50%;background:#FFC24B;margin-left:auto}
+.side .foot{padding:0 .625rem;font-size:.8125rem;line-height:1.45;color:var(--side-mut)}
+.side .foot b{color:var(--side-ink);font-weight:600;overflow-wrap:anywhere}
+.side .out{margin-top:.625rem;height:2.5rem;border-radius:.5rem;border:1px solid var(--side-on);background:transparent;color:var(--side-ink);font-size:.875rem;cursor:pointer}
+.side .out:hover{background:var(--side-on)}
+main{min-width:0;padding:1rem 1.5rem 1.25rem;display:flex;flex-direction:column;gap:.875rem}
+.icon{width:1.1875rem;height:1.1875rem;flex:none}
+
+/* ---------- controls ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;height:2.5rem;padding:0 1rem;border-radius:.5rem;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:.9375rem;white-space:nowrap;cursor:pointer}
+.btn:hover{border-color:var(--pri);text-decoration:none}
+.btn.pri{border-color:var(--pri);background:var(--pri);color:var(--pri-ink);font-weight:600}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.low{height:2.25rem;padding:0 .875rem}
+.btn.bad{color:var(--bad);border-color:var(--bad)}
+.btn:disabled{opacity:.5;cursor:default;filter:none}
+.btn:disabled:hover{border-color:var(--line)}
+.btn.pri:disabled:hover{border-color:var(--pri)}
+.link{border:0;background:none;padding:0;color:var(--pri);font-weight:600;cursor:pointer;text-align:left}
+.link:hover{text-decoration:underline}
+.link.quiet{font-weight:400}
+.x{border:0;background:none;width:2rem;height:2rem;border-radius:.375rem;color:var(--mut);cursor:pointer;font-size:1.125rem;line-height:1}
+.x:hover{background:var(--bad-bg);color:var(--bad)}
+.inp{height:2.5rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);color:var(--ink);padding:0 .625rem;font-size:.9375rem;min-width:0}
+.inp.low{height:2.25rem}
+.inp.n{text-align:right;font-variant-numeric:tabular-nums}
+.inp:focus{outline:2px solid var(--pri);outline-offset:0;border-color:var(--pri)}
+.inp.wrong{border-color:var(--bad);background:var(--bad-bg)}
+.inp:disabled{opacity:.6}
+.find{display:flex;align-items:center;gap:.5rem;height:2.5rem;padding:0 .75rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);flex:0 1 17.5rem}
+.find:focus-within{outline:2px solid var(--pri);border-color:var(--pri)}
+.find input{border:0;outline:0;background:transparent;width:100%;min-width:0}
+.find .icon{color:var(--mut);width:1.0625rem;height:1.0625rem}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:.5rem;background:var(--card);padding:.1875rem;gap:.1875rem}
+.seg button{height:2rem;padding:0 .875rem;border:0;border-radius:.375rem;background:transparent;color:var(--mut);font-size:.875rem;white-space:nowrap;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--pri);color:var(--pri-ink);font-weight:600}
+.pills{display:flex;flex-wrap:wrap;gap:.5rem;font-size:.875rem}
+.pill{height:2.125rem;padding:0 .8125rem;border-radius:1.0625rem;border:1px solid var(--line);background:var(--card);cursor:pointer;display:inline-flex;align-items:center;gap:.375rem;white-space:nowrap}
+.pill i{font-style:normal;opacity:.72;font-weight:500}
+.pill:hover{border-color:var(--pri);text-decoration:none}
+.pill[aria-pressed="true"],.pill[aria-current="true"]{border-color:var(--pri);background:var(--pri-bg);color:var(--pri);font-weight:600}
+.pick{display:inline-flex;align-items:center;gap:.5rem;color:var(--mut);font-size:.875rem}
+.pick select{height:2.125rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);color:var(--ink);padding:0 .5rem}
+
+/* ---------- cards, chips, notices ---------- */
+.card{background:var(--card);border:1px solid var(--line);border-radius:.625rem;min-width:0}
+.card.pad{padding:1rem 1.125rem}
+.chip{display:inline-block;border-radius:.375rem;padding:.1875rem .5rem;font-size:.8125rem;font-weight:600;white-space:nowrap;background:var(--pri-bg);color:var(--pri)}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.bad{background:var(--bad-bg);color:var(--bad)}
+.chip.plain{background:var(--card);color:var(--mut);border:1px solid var(--line)}
+.chip.pct{min-width:3.5rem;text-align:center;font-size:.875rem;font-variant-numeric:tabular-nums}
+.t-bad{color:var(--bad)}.t-warn{color:var(--warn)}.t-ok{color:var(--ok)}
+.note{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;border-radius:.5rem;padding:.4375rem .4375rem .4375rem .875rem;min-height:2.5rem;font-size:.875rem;background:var(--pri-bg);color:var(--ink)}
+.note.bad{background:var(--bad-bg);color:var(--bad)}.note.warn{background:var(--warn-bg);color:var(--warn)}
+.note>span{flex:1;min-width:14rem}
+.note .btn{height:1.875rem;padding:0 .75rem;font-size:.875rem;font-weight:600;background:transparent;color:inherit;border-color:currentColor}
+.line{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.5625rem 0;border-bottom:1px solid var(--line)}
+.line .small{display:block}
+.line.sum{border-bottom:0;padding:.75rem 0;font-size:1.0625rem;font-weight:700}
+.line.last{border-bottom:0}
+.box{border-radius:.5rem;padding:.75rem 1rem;display:flex;justify-content:space-between;align-items:center;gap:.75rem;background:var(--bg)}
+.box.ok{background:var(--ok-bg);color:var(--ok)}.box.warn{background:var(--warn-bg);color:var(--warn)}.box.bad{background:var(--bad-bg);color:var(--bad)}
+.box .fig{font-size:1.1875rem;font-weight:600}
+.box .fig small{font-size:.9375rem;font-weight:600}
+.box .fig.main{font-size:1.625rem;font-weight:700}
+.box .fig.main small{font-size:1.0625rem}
+.big-n{font-size:1.625rem;font-weight:700;line-height:1.15}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:.875rem;align-items:start}
+.split{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:.875rem;align-items:start}
+.split.wide-left{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.split.ctl{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}
+.stick{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow-y:auto}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:.625rem;padding:.75rem 1rem .5rem}
+.empty{padding:2rem 1rem;text-align:center;color:var(--mut)}
+fieldset.lock{border:0;margin:0;padding:0;min-width:0}
+fieldset.lock.stack{display:flex}
+
+/* ---------- tables ---------- */
+.tbl{overflow:clip}
+.t{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.t th,.t td{padding:.3125rem .875rem;border-bottom:1px solid var(--line);text-align:left}
+.t td.r,.t th.r{text-align:right;white-space:nowrap}
+.t thead th{position:sticky;top:0;z-index:1;background:var(--card);padding:.625rem .875rem;font-size:.8125rem;font-weight:600;color:var(--mut);white-space:nowrap}
+.t thead th:first-child{border-top-left-radius:.625rem}.t thead th:last-child{border-top-right-radius:.625rem}
+.stick .t thead th,.t.flat thead th{position:static}
+.t tbody th{font-weight:600}
+.t tbody th .small{font-weight:400;color:var(--mut)}
+.t tbody td,.t tbody th{height:2.75rem}
+.t .first{width:31%}
+.t.low tbody td,.t.low tbody th{height:2.375rem}
+.t tbody tr:last-child>*{border-bottom:0}
+.t tr.go{cursor:pointer}
+.t tr.go:hover>*,.t tr[aria-selected="true"]>*{background:var(--pri-bg)}
+.t tr.grp>*{background:var(--bg);height:2.125rem;font-size:.8125rem;font-weight:600;color:var(--mut)}
+.t tr.off>*{color:var(--bad)}
+
+/* ---------- forms ---------- */
+.field{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.4375rem 0}
+.field .unit{display:flex;align-items:center;gap:.5rem;white-space:nowrap}
+.field .unit>span{font-size:.8125rem;color:var(--mut);min-width:3.25rem}
+.field .inp{width:5.75rem}
+.choice{display:flex;gap:.625rem;align-items:flex-start;padding:.625rem .75rem;border:1px solid var(--line);border-radius:.5rem;cursor:pointer}
+.choice.on{border-color:var(--pri);background:var(--pri-bg)}
+.choice input{margin-top:.25rem;accent-color:var(--pri)}
+.choice .small{display:block;color:var(--mut)}
+.addbar{display:flex;flex-wrap:wrap;align-items:center;gap:.625rem;padding:.75rem 1rem;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg)}
+.addbar select{flex:1 1 9rem}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(7rem,1fr));gap:.75rem;padding:.875rem 1rem}
+.totals .small{color:var(--mut)}
+.totals b{display:block;font-size:1.1875rem;font-weight:600}
+.err{color:var(--bad);font-size:.875rem}
+.swatch{flex:1 1 4.5rem;border:1px solid var(--line);border-radius:.5rem;background:var(--card);padding:.5rem;font-size:.875rem;cursor:pointer;display:flex;flex-direction:column;gap:.4375rem;align-items:stretch;text-align:center}
+.swatch[aria-pressed="true"]{outline:2px solid var(--pri);outline-offset:-2px;font-weight:600}
+.swatch span{display:flex;height:2.125rem;border-radius:.3125rem;overflow:hidden;border:1px solid var(--line)}
+.swatch i{flex:1}.swatch i:nth-child(2){flex:2}
+
+/* ---------- login and waiting ---------- */
+.gate{min-height:100vh;display:grid;place-items:center;padding:1.5rem;background:var(--side)}
+.gate .card{width:100%;max-width:25rem;padding:1.75rem}
+.gate label{display:block;font-size:.875rem;color:var(--mut);margin-top:.875rem}
+.gate .inp{width:100%;height:2.75rem;margin-top:.3125rem;color:var(--ink)}
+.gate .btn{width:100%;height:2.75rem;margin-top:1.125rem}
+
+/* ---------- small message at the bottom, and the pop-up ---------- */
+.toast{position:fixed;left:50%;bottom:1.25rem;transform:translateX(-50%);z-index:30;max-width:min(40rem,calc(100vw - 2rem));padding:.75rem 1.125rem;border-radius:.5rem;background:var(--ink);color:var(--card);font-size:.9375rem;box-shadow:0 .5rem 1.75rem rgba(0,0,0,.28);display:flex;gap:1rem;align-items:center}
+.toast.bad{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad)}
+.toast button{border:0;background:none;color:inherit;font-weight:600;cursor:pointer}
+dialog{border:1px solid var(--line);border-radius:.75rem;background:var(--card);color:var(--ink);padding:1.25rem;width:min(27rem,calc(100vw - 2rem))}
+dialog::backdrop{background:rgba(10,18,34,.5)}
+
+/* ---------- small screens ---------- */
+@media (max-width:899px){
+  html{font-size:16px}
+  .shell{display:block}
+  .side{position:static;height:auto;padding:.75rem .75rem .5rem;gap:.5rem}
+  .brand{padding:0 .375rem}
+  .side nav{flex-direction:row;overflow-x:auto}
+  .side .foot,.side .grow{display:none}
+  .side .out{margin:0;height:2.25rem;position:absolute;right:.75rem;top:.5rem;padding:0 .75rem}
+  main{padding:.875rem .75rem 1.25rem}
+  .split,.split.wide-left,.split.ctl{grid-template-columns:minmax(0,1fr)}
+  .stick{position:static;max-height:none}
+  .tbl{overflow-x:auto}
+  .t thead th{position:static}
+  .hide-s{display:none!important}
+  .t .first{width:auto}
+  .t th,.t td{padding-left:.625rem;padding-right:.625rem}
+  .find{flex:1 1 100%}
+}
+
+/* ---------- printed recipe sheets ---------- */
+#print{display:none}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  @page sheet{size:A4 portrait;margin:12mm 10mm}
+  .sheet{page:sheet}
+  html{font-size:16px}
+  html:not(.sheets){font-size:11.5px}
+  html:not(.sheets) body{background:#fff}
+  html:not(.sheets) main{padding:0}
+  html.sheets body{background:#fff;color:#111}
+  html.sheets body>*:not(#print){display:none!important}
+  html.sheets #print{display:block;font-size:15px;color:#111}
+  html:not(.sheets) .shell{display:block}
+  html:not(.sheets) .side,html:not(.sheets) main .btn,html:not(.sheets) .find,html:not(.sheets) .toast{display:none}
+  html:not(.sheets) .stick{position:static;max-height:none}
+  html:not(.sheets) .t thead th{position:static}
+  html:not(.sheets) .t tr{break-inside:avoid}
+  html:not(.sheets) *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sheet{break-after:page}.sheet:last-child{break-after:auto}
+  .sheet header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #12284C;padding-bottom:8px;margin-bottom:12px}
+  .sheet .who{font-size:21px;font-weight:700;color:#12284C}
+  .sheet .what{font-size:12px;font-weight:700;color:#1B56B8;text-align:right;line-height:1.45}
+  .sheet h1{font-size:26px}
+  .sheet .meta{font-size:13px;color:#444;margin:2px 0 12px}
+  .sheet .out-bar{display:flex;justify-content:space-between;align-items:center;background:#12284C;color:#fff;padding:9px 14px;border-radius:6px;font-weight:600;margin-bottom:12px}
+  .sheet .out-bar b{font-size:18px}
+  .sheet table{width:100%;border-collapse:collapse;margin-bottom:12px}
+  .sheet th{background:#E6EEFB;color:#12284C;font-size:12px;text-align:left;padding:7px 9px;border:1px solid #B9C7E0}
+  .sheet td{padding:8px 9px;border:1px solid #D8E0EC}
+  .sheet tr{break-inside:avoid}
+  .sheet .n{width:34px;text-align:center;color:#555}
+  .sheet .q{width:120px;text-align:right;font-weight:700;white-space:nowrap}
+  .sheet .tick{display:inline-block;width:17px;height:17px;border:2px solid #555;border-radius:3px;vertical-align:middle}
+  .sheet .kind{font-size:11px;font-weight:600;color:#1B56B8;margin-left:6px}
+  .sheet .part{break-inside:avoid;border:1.5px solid #B9C7E0;border-radius:8px;padding:10px 12px 0;margin-bottom:12px}
+  .sheet .part h2{font-size:14px;color:#12284C;margin-bottom:2px}
+  .sheet .part p{font-size:12px;color:#444;margin-bottom:8px}
+  .sheet .part td{font-size:13px;padding:5px 9px}
+  .sheet .say{border:1.5px solid #E5C68A;background:#FFFAEF;border-radius:8px;padding:9px 12px;margin-bottom:12px;white-space:pre-wrap}
+  .sheet .say b{display:block;font-size:12px}
+  .sheet .sign{display:flex;justify-content:space-between;margin-top:22px;font-size:13px;font-weight:600}
+  .sheet footer{text-align:center;color:#666;font-size:11px;margin-top:12px}
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="print"></div>
+<!-- Login and database, the same version as the old app -->
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+<!-- Preact (MIT licence) and htm (Apache 2.0 licence): draw the screens. Not to be edited. -->
+<script>!function(e,n){"object"==typeof exports&&"undefined"!=typeof module?n(exports):"function"==typeof define&&define.amd?define(["exports"],n):n(e.htmPreact={})}(this,function(e){var n,_,t,o,r,u,l,i={},c=[],f=/acit|ex(?:s|g|n|p|$)|rph|grid|ows|mnc|ntw|ine[ch]|zoo|^ord|itera/i;function s(e,n){for(var _ in n)e[_]=n[_];return e}function a(e){var n=e.parentNode;n&&n.removeChild(e)}function p(e,_,t){var o,r,u,l={};for(u in _)"key"==u?o=_[u]:"ref"==u?r=_[u]:l[u]=_[u];if(arguments.length>2&&(l.children=arguments.length>3?n.call(arguments,2):t),"function"==typeof e&&null!=e.defaultProps)for(u in e.defaultProps)void 0===l[u]&&(l[u]=e.defaultProps[u]);return h(e,l,o,r,null)}function h(e,n,o,r,u){var l={type:e,props:n,key:o,ref:r,__k:null,__:null,__b:0,__e:null,__d:void 0,__c:null,__h:null,constructor:void 0,__v:null==u?++t:u};return null!=_.vnode&&_.vnode(l),l}function d(e){return e.children}function v(e,n){this.props=e,this.context=n}function y(e,n){if(null==n)return e.__?y(e.__,e.__.__k.indexOf(e)+1):null;for(var _;n<e.__k.length;n++)if(null!=(_=e.__k[n])&&null!=_.__e)return _.__e;return"function"==typeof e.type?y(e):null}function m(e){var n,_;if(null!=(e=e.__)&&null!=e.__c){for(e.__e=e.__c.base=null,n=0;n<e.__k.length;n++)if(null!=(_=e.__k[n])&&null!=_.__e){e.__e=e.__c.base=_.__e;break}return m(e)}}function g(e){(!e.__d&&(e.__d=!0)&&o.push(e)&&!k.__r++||u!==_.debounceRendering)&&((u=_.debounceRendering)||r)(k)}function k(){for(var e;k.__r=o.length;)e=o.sort(function(e,n){return e.__v.__b-n.__v.__b}),o=[],e.some(function(e){var n,_,t,o,r,u;e.__d&&(r=(o=(n=e).__v).__e,(u=n.__P)&&(_=[],(t=s({},o)).__v=o.__v+1,D(u,o,t,n.__n,void 0!==u.ownerSVGElement,null!=o.__h?[r]:null,_,null==r?y(o):r,o.__h),w(_,o),o.__e!=r&&m(o)))})}function b(e,n,_,t,o,r,u,l,f,s){var a,p,v,m,g,k,b,H=t&&t.__k||c,E=H.length;for(_.__k=[],a=0;a<n.length;a++)if(null!=(m=_.__k[a]=null==(m=n[a])||"boolean"==typeof m?null:"string"==typeof m||"number"==typeof m||"bigint"==typeof m?h(null,m,null,null,m):Array.isArray(m)?h(d,{children:m},null,null,null):m.__b>0?h(m.type,m.props,m.key,null,m.__v):m)){if(m.__=_,m.__b=_.__b+1,null===(v=H[a])||v&&m.key==v.key&&m.type===v.type)H[a]=void 0;else for(p=0;p<E;p++){if((v=H[p])&&m.key==v.key&&m.type===v.type){H[p]=void 0;break}v=null}D(e,m,v=v||i,o,r,u,l,f,s),g=m.__e,(p=m.ref)&&v.ref!=p&&(b||(b=[]),v.ref&&b.push(v.ref,null,m),b.push(p,m.__c||g,m)),null!=g?(null==k&&(k=g),"function"==typeof m.type&&null!=m.__k&&m.__k===v.__k?m.__d=f=C(m,f,e):f=x(e,m,v,H,g,f),s||"option"!==_.type?"function"==typeof _.type&&(_.__d=f):e.value=""):f&&v.__e==f&&f.parentNode!=e&&(f=y(v))}for(_.__e=k,a=E;a--;)null!=H[a]&&("function"==typeof _.type&&null!=H[a].__e&&H[a].__e==_.__d&&(_.__d=y(t,a+1)),A(H[a],H[a]));if(b)for(a=0;a<b.length;a++)U(b[a],b[++a],b[++a])}function C(e,n,_){var t,o;for(t=0;t<e.__k.length;t++)(o=e.__k[t])&&(o.__=e,n="function"==typeof o.type?C(o,n,_):x(_,o,o,e.__k,o.__e,n));return n}function x(e,n,_,t,o,r){var u,l,i;if(void 0!==n.__d)u=n.__d,n.__d=void 0;else if(null==_||o!=r||null==o.parentNode)e:if(null==r||r.parentNode!==e)e.appendChild(o),u=null;else{for(l=r,i=0;(l=l.nextSibling)&&i<t.length;i+=2)if(l==o)break e;e.insertBefore(o,r),u=r}return void 0!==u?u:o.nextSibling}function H(e,n,_){"-"===n[0]?e.setProperty(n,_):e[n]=null==_?"":"number"!=typeof _||f.test(n)?_:_+"px"}function E(e,n,_,t,o){var r;e:if("style"===n)if("string"==typeof _)e.style.cssText=_;else{if("string"==typeof t&&(e.style.cssText=t=""),t)for(n in t)_&&n in _||H(e.style,n,"");if(_)for(n in _)t&&_[n]===t[n]||H(e.style,n,_[n])}else if("o"===n[0]&&"n"===n[1])r=n!==(n=n.replace(/Capture$/,"")),n=n.toLowerCase()in e?n.toLowerCase().slice(2):n.slice(2),e.l||(e.l={}),e.l[n+r]=_,_?t||e.addEventListener(n,r?S:P,r):e.removeEventListener(n,r?S:P,r);else if("dangerouslySetInnerHTML"!==n){if(o)n=n.replace(/xlink[H:h]/,"h").replace(/sName$/,"s");else if("href"!==n&&"list"!==n&&"form"!==n&&"tabIndex"!==n&&"download"!==n&&n in e)try{e[n]=null==_?"":_;break e}catch(e){}"function"==typeof _||(null!=_&&(!1!==_||"a"===n[0]&&"r"===n[1])?e.setAttribute(n,_):e.removeAttribute(n))}}function P(e){this.l[e.type+!1](_.event?_.event(e):e)}function S(e){this.l[e.type+!0](_.event?_.event(e):e)}function D(e,n,t,o,r,u,l,i,c){var f,a,p,h,y,m,g,k,C,x,H,E=n.type;if(void 0!==n.constructor)return null;null!=t.__h&&(c=t.__h,i=n.__e=t.__e,n.__h=null,u=[i]),(f=_.__b)&&f(n);try{e:if("function"==typeof E){if(k=n.props,C=(f=E.contextType)&&o[f.__c],x=f?C?C.props.value:f.__:o,t.__c?g=(a=n.__c=t.__c).__=a.__E:("prototype"in E&&E.prototype.render?n.__c=a=new E(k,x):(n.__c=a=new v(k,x),a.constructor=E,a.render=M),C&&C.sub(a),a.props=k,a.state||(a.state={}),a.context=x,a.__n=o,p=a.__d=!0,a.__h=[]),null==a.__s&&(a.__s=a.state),null!=E.getDerivedStateFromProps&&(a.__s==a.state&&(a.__s=s({},a.__s)),s(a.__s,E.getDerivedStateFromProps(k,a.__s))),h=a.props,y=a.state,p)null==E.getDerivedStateFromProps&&null!=a.componentWillMount&&a.componentWillMount(),null!=a.componentDidMount&&a.__h.push(a.componentDidMount);else{if(null==E.getDerivedStateFromProps&&k!==h&&null!=a.componentWillReceiveProps&&a.componentWillReceiveProps(k,x),!a.__e&&null!=a.shouldComponentUpdate&&!1===a.shouldComponentUpdate(k,a.__s,x)||n.__v===t.__v){a.props=k,a.state=a.__s,n.__v!==t.__v&&(a.__d=!1),a.__v=n,n.__e=t.__e,n.__k=t.__k,n.__k.forEach(function(e){e&&(e.__=n)}),a.__h.length&&l.push(a);break e}null!=a.componentWillUpdate&&a.componentWillUpdate(k,a.__s,x),null!=a.componentDidUpdate&&a.__h.push(function(){a.componentDidUpdate(h,y,m)})}a.context=x,a.props=k,a.state=a.__s,(f=_.__r)&&f(n),a.__d=!1,a.__v=n,a.__P=e,f=a.render(a.props,a.state,a.context),a.state=a.__s,null!=a.getChildContext&&(o=s(s({},o),a.getChildContext())),p||null==a.getSnapshotBeforeUpdate||(m=a.getSnapshotBeforeUpdate(h,y)),H=null!=f&&f.type===d&&null==f.key?f.props.children:f,b(e,Array.isArray(H)?H:[H],n,t,o,r,u,l,i,c),a.base=n.__e,n.__h=null,a.__h.length&&l.push(a),g&&(a.__E=a.__=null),a.__e=!1}else null==u&&n.__v===t.__v?(n.__k=t.__k,n.__e=t.__e):n.__e=T(t.__e,n,t,o,r,u,l,c);(f=_.diffed)&&f(n)}catch(e){n.__v=null,(c||null!=u)&&(n.__e=i,n.__h=!!c,u[u.indexOf(i)]=null),_.__e(e,n,t)}}function w(e,n){_.__c&&_.__c(n,e),e.some(function(n){try{e=n.__h,n.__h=[],e.some(function(e){e.call(n)})}catch(e){_.__e(e,n.__v)}})}function T(e,_,t,o,r,u,l,c){var f,s,p,h=t.props,d=_.props,v=_.type,m=0;if("svg"===v&&(r=!0),null!=u)for(;m<u.length;m++)if((f=u[m])&&(f===e||(v?f.localName==v:3==f.nodeType))){e=f,u[m]=null;break}if(null==e){if(null===v)return document.createTextNode(d);e=r?document.createElementNS("http://www.w3.org/2000/svg",v):document.createElement(v,d.is&&d),u=null,c=!1}if(null===v)h===d||c&&e.data===d||(e.data=d);else{if(u=u&&n.call(e.childNodes),s=(h=t.props||i).dangerouslySetInnerHTML,p=d.dangerouslySetInnerHTML,!c){if(null!=u)for(h={},m=0;m<e.attributes.length;m++)h[e.attributes[m].name]=e.attributes[m].value;(p||s)&&(p&&(s&&p.__html==s.__html||p.__html===e.innerHTML)||(e.innerHTML=p&&p.__html||""))}if(function(e,n,_,t,o){var r;for(r in _)"children"===r||"key"===r||r in n||E(e,r,null,_[r],t);for(r in n)o&&"function"!=typeof n[r]||"children"===r||"key"===r||"value"===r||"checked"===r||_[r]===n[r]||E(e,r,n[r],_[r],t)}(e,d,h,r,c),p)_.__k=[];else if(m=_.props.children,b(e,Array.isArray(m)?m:[m],_,t,o,r&&"foreignObject"!==v,u,l,u?u[0]:t.__k&&y(t,0),c),null!=u)for(m=u.length;m--;)null!=u[m]&&a(u[m]);c||("value"in d&&void 0!==(m=d.value)&&(m!==e.value||"progress"===v&&!m)&&E(e,"value",m,h.value,!1),"checked"in d&&void 0!==(m=d.checked)&&m!==e.checked&&E(e,"checked",m,h.checked,!1))}return e}function U(e,n,t){try{"function"==typeof e?e(n):e.current=n}catch(e){_.__e(e,t)}}function A(e,n,t){var o,r;if(_.unmount&&_.unmount(e),(o=e.ref)&&(o.current&&o.current!==e.__e||U(o,null,n)),null!=(o=e.__c)){if(o.componentWillUnmount)try{o.componentWillUnmount()}catch(e){_.__e(e,n)}o.base=o.__P=null}if(o=e.__k)for(r=0;r<o.length;r++)o[r]&&A(o[r],n,"function"!=typeof e.type);t||null==e.__e||a(e.__e),e.__e=e.__d=void 0}function M(e,n,_){return this.constructor(e,_)}n=c.slice,_={__e:function(e,n){for(var _,t,o;n=n.__;)if((_=n.__c)&&!_.__)try{if((t=_.constructor)&&null!=t.getDerivedStateFromError&&(_.setState(t.getDerivedStateFromError(e)),o=_.__d),null!=_.componentDidCatch&&(_.componentDidCatch(e),o=_.__d),o)return _.__E=_}catch(n){e=n}throw e}},t=0,v.prototype.setState=function(e,n){var _;_=null!=this.__s&&this.__s!==this.state?this.__s:this.__s=s({},this.state),"function"==typeof e&&(e=e(s({},_),this.props)),e&&s(_,e),null!=e&&this.__v&&(n&&this.__h.push(n),g(this))},v.prototype.forceUpdate=function(e){this.__v&&(this.__e=!0,e&&this.__h.push(e),g(this))},v.prototype.render=d,o=[],r="function"==typeof Promise?Promise.prototype.then.bind(Promise.resolve()):setTimeout,k.__r=0,l=0;var F,L,N,W=0,R=[],I=_.__b,O=_.__r,V=_.diffed,q=_.__c,B=_.unmount;function $(e,n){_.__h&&_.__h(L,e,W||n),W=0;var t=L.__H||(L.__H={__:[],__h:[]});return e>=t.__.length&&t.__.push({}),t.__[e]}function j(e){return W=1,G(ee,e)}function G(e,n,_){var t=$(F++,2);return t.t=e,t.__c||(t.__=[_?_(n):ee(void 0,n),function(e){var n=t.t(t.__[0],e);t.__[0]!==n&&(t.__=[n,t.__[1]],t.__c.setState({}))}],t.__c=L),t.__}function z(e,n){var t=$(F++,4);!_.__s&&Z(t.__H,n)&&(t.__=e,t.__H=n,L.__h.push(t))}function J(e,n){var _=$(F++,7);return Z(_.__H,n)&&(_.__=e(),_.__H=n,_.__h=e),_.__}function K(){R.forEach(function(e){if(e.__P)try{e.__H.__h.forEach(X),e.__H.__h.forEach(Y),e.__H.__h=[]}catch(n){e.__H.__h=[],_.__e(n,e.__v)}}),R=[]}_.__b=function(e){L=null,I&&I(e)},_.__r=function(e){O&&O(e),F=0;var n=(L=e.__c).__H;n&&(n.__h.forEach(X),n.__h.forEach(Y),n.__h=[])},_.diffed=function(e){V&&V(e);var n=e.__c;n&&n.__H&&n.__H.__h.length&&(1!==R.push(n)&&N===_.requestAnimationFrame||((N=_.requestAnimationFrame)||function(e){var n,_=function(){clearTimeout(t),Q&&cancelAnimationFrame(n),setTimeout(e)},t=setTimeout(_,100);Q&&(n=requestAnimationFrame(_))})(K)),L=void 0},_.__c=function(e,n){n.some(function(e){try{e.__h.forEach(X),e.__h=e.__h.filter(function(e){return!e.__||Y(e)})}catch(t){n.some(function(e){e.__h&&(e.__h=[])}),n=[],_.__e(t,e.__v)}}),q&&q(e,n)},_.unmount=function(e){B&&B(e);var n=e.__c;if(n&&n.__H)try{n.__H.__.forEach(X)}catch(e){_.__e(e,n.__v)}};var Q="function"==typeof requestAnimationFrame;function X(e){var n=L;"function"==typeof e.__c&&e.__c(),L=n}function Y(e){var n=L;e.__c=e.__(),L=n}function Z(e,n){return!e||e.length!==n.length||n.some(function(n,_){return n!==e[_]})}function ee(e,n){return"function"==typeof n?n(e):n}var ne=function(e,n,_,t){var o;n[0]=0;for(var r=1;r<n.length;r++){var u=n[r++],l=n[r]?(n[0]|=u?1:2,_[n[r++]]):n[++r];3===u?t[0]=l:4===u?t[1]=Object.assign(t[1]||{},l):5===u?(t[1]=t[1]||{})[n[++r]]=l:6===u?t[1][n[++r]]+=l+"":u?(o=e.apply(l,ne(e,l,_,["",null])),t.push(o),l[0]?n[0]|=2:(n[r-2]=0,n[r]=o)):t.push(l)}return t},_e=new Map,te=function(e){var n=_e.get(this);return n||(n=new Map,_e.set(this,n)),(n=ne(this,n.get(e)||(n.set(e,n=function(e){for(var n,_,t=1,o="",r="",u=[0],l=function(e){1===t&&(e||(o=o.replace(/^\s*\n\s*|\s*\n\s*$/g,"")))?u.push(0,e,o):3===t&&(e||o)?(u.push(3,e,o),t=2):2===t&&"..."===o&&e?u.push(4,e,0):2===t&&o&&!e?u.push(5,0,!0,o):t>=5&&((o||!e&&5===t)&&(u.push(t,0,o,_),t=6),e&&(u.push(t,e,0,_),t=6)),o=""},i=0;i<e.length;i++){i&&(1===t&&l(),l(i));for(var c=0;c<e[i].length;c++)n=e[i][c],1===t?"<"===n?(l(),u=[u],t=3):o+=n:4===t?"--"===o&&">"===n?(t=1,o=""):o=n+o[0]:r?n===r?r="":o+=n:'"'===n||"'"===n?r=n:">"===n?(l(),t=1):t&&("="===n?(t=5,_=o,o=""):"/"===n&&(t<5||">"===e[i][c+1])?(l(),3===t&&(u=u[0]),t=u,(u=u[0]).push(2,0,t),t=0):" "===n||"\t"===n||"\n"===n||"\r"===n?(l(),t=2):o+=n),3===t&&"!--"===o&&(t=4,u=u[0])}return l(),u}(e)),n),arguments,[])).length>1?n:n[0]}.bind(p);e.h=p,e.html=te,e.render=function(e,t,o){var r,u,l;_.__&&_.__(e,t),u=(r="function"==typeof o)?null:o&&o.__k||t.__k,l=[],D(t,e=(!r&&o||t).__k=p(d,null,[e]),u||i,i,void 0!==t.ownerSVGElement,!r&&o?[o]:u?null:t.firstChild?n.call(t.childNodes):null,l,!r&&o?o:u?u.__e:t.firstChild,r),w(l,e)},e.Component=v,e.createContext=function(e,n){var _={__c:n="__cC"+l++,__:e,Consumer:function(e,n){return e.children(n)},Provider:function(e){var _,t;return this.getChildContext||(_=[],(t={})[n]=this,this.getChildContext=function(){return t},this.shouldComponentUpdate=function(e){this.props.value!==e.value&&_.some(g)},this.sub=function(e){_.push(e);var n=e.componentWillUnmount;e.componentWillUnmount=function(){_.splice(_.indexOf(e),1),n&&n.call(e)}}),e.children}};return _.Provider.__=_.Consumer.contextType=_},e.useState=j,e.useReducer=G,e.useEffect=function(e,n){var t=$(F++,3);!_.__s&&Z(t.__H,n)&&(t.__=e,t.__H=n,L.__H.__h.push(t))},e.useLayoutEffect=z,e.useRef=function(e){return W=5,J(function(){return{current:e}},[])},e.useImperativeHandle=function(e,n,_){W=6,z(function(){"function"==typeof e?e(n()):e&&(e.current=n())},null==_?_:_.concat(e))},e.useMemo=J,e.useCallback=function(e,n){return W=8,J(function(){return e},n)},e.useContext=function(e){var n=L.context[e.__c],_=$(F++,9);return _.c=e,n?(null==_.__&&(_.__=!0,n.sub(L)),n.props.value):e.__},e.useDebugValue=function(e,n){_.useDebugValue&&_.useDebugValue(n?n(e):e)},e.useErrorBoundary=function(e){var n=$(F++,10),_=j();return n.__=e,L.componentDidCatch||(L.componentDidCatch=function(e){n.__&&n.__(e),_[1](e)}),[_[0],function(){_[1](void 0)}]}});</script>
+<script id="engine">
+/* =====================================================================
+   1. CALCULATIONS
+   No screen code and no database code in this part, so it can be tested alone.
+   Every amount is for ONE unit: one bori, one bag or one box.
+
+   S   = selling price - scheme (5% GST is inside it)
+   net = S / 1.05            out = GST inside the price = S - net
+   C   = cost at base rates: ingredients, overheads, laminate, bags or carton, toys, freight
+   I   = GST paid on that unit's purchases
+   left = GST credit this unit cannot use = I - out, never below zero
+
+   Safe profit  = net - C - left                  (for setting prices)
+   Actual gain  = S - C - I   while GST credit is piling up
+                = net - C     when GST is being paid in cash
+   Price to charge for a profit of m% on cost:
+                  X = C x (1 + m%),  price = X + the higher of (5% of X) and I,  plus scheme
+   "Refund expected" in Settings softens the left-over credit in all three.
+   ===================================================================== */
+const Costing = (function () {
+  'use strict';
+
+  // GST %, the same as in the old app.
+  const GST = { sale: 5, film: 18, bag: 18, carton: 5 };
+
+  const DEFAULTS = {
+    labour: 'flat',        // 'flat' = the old app's one labour rate per kg. 'pack' = wages by pack.
+    karigar: '',           // Rs per kg for namkeen (only with 'pack')
+    snackWage: '',         // Rs per kg for snacks (only with 'pack')
+    wasteProduct: 0,       // % of finished product lost after the batch is weighed
+    wasteFilm: 0,          // % of laminate lost
+    gst: 'piling',         // 'piling' = credit keeps growing. 'cash' = GST is paid in cash.
+    refund: 0,             // % of left-over credit expected back
+    toyGst: '',            // GST % on toys
+    freightGstLocal: '',   // GST % he pays himself on local freight (reverse charge)
+    freightGstOut: '',     // the same on outstation freight
+    lossBelow: 0,          // safe profit % below this is red
+    thinBelow: 6,          // below this is amber, from here up is green
+    zeroGstOk: {},         // ingredient id -> true: 0% GST has been checked
+    zeroRateOk: {},        // ingredient id -> true: it really costs nothing (water)
+  };
+
+  const num = (v) => Number(v) || 0; // reads a number the way the old app does
+  const isBlank = (v) => v === undefined || v === null || v === '';
+  const list = (x) => (Array.isArray(x) ? x.filter(Boolean) : []); // a damaged list counts as empty, which shows up as a fault
+  const mapById = (...lists) => {
+    const m = new Map();
+    for (const l of lists) for (const x of list(l)) m.set(x.id, x);
+    return m;
+  };
+  // A % typed in Settings. Returns null when it cannot be used.
+  const percent = (v, max) => {
+    const n = isBlank(v) ? 0 : Number(v);
+    return Number.isFinite(n) && n >= 0 && n < max ? n : null;
+  };
+
+  /* ---------- marks: how a recipe or a pack looks now, stored to notice a later change in the old app ---------- */
+  const recipeMark = (outKg, bom) => JSON.stringify([num(outKg), list(bom).map((l) => [l.type, l.refId, num(l.qtyKg)])]);
+  const packMark = (v) => (v.packingType === 'box' ? 'box ' + num((v.carton || {}).pouchesPerCarton) : 'bag ' + num((v.primaryBag || {}).pouchesPerBag) + 'x' + num((v.masterBag || {}).primaryBagsPerMaster));
+  const kgOf = (n) => Number(num(n).toFixed(3)) + ' kg';
+
+  /* ---------- the old app's own sums, copied as they are, only to show both side by side ---------- */
+  function oldSubRecipe(sr, R) {
+    if (!sr || !list(sr.bom).length || !sr.outputKg) return { cost: 0, gst: 0 };
+    let cost = 0, gst = 0;
+    for (const l of list(sr.bom)) {
+      const r = R.get(l.refId);
+      if (!r) continue;
+      cost += num(l.qtyKg) * num(r.currentRate);
+      gst += num(l.qtyKg) * num(r.currentRate) * (num(r.taxPct) / 100);
+    }
+    return { cost: cost / sr.outputKg, gst: gst / sr.outputKg };
+  }
+  function oldProduct(p, R, S) {
+    if (!p || !list(p.bom).length) return null;
+    let cost = 0, gst = 0;
+    for (const l of list(p.bom)) {
+      let rate = 0, tax = 0;
+      if (l.type === 'rm') {
+        const r = R.get(l.refId);
+        if (r) { rate = num(r.currentRate); tax = (num(r.currentRate) * num(r.taxPct)) / 100; }
+      } else {
+        const s = S.get(l.refId);
+        if (s) { const c = oldSubRecipe(s, R); rate = c.cost; tax = c.gst; }
+      }
+      cost += num(l.qtyKg) * rate;
+      gst += num(l.qtyKg) * tax;
+    }
+    const out = num(p.batchOutputKg) || 1;
+    return { perKg: cost / out, gstPerKg: gst / out };
+  }
+  function oldPack(v, pc, oh, mode) {
+    if (!v || !pc || !oh) return null;
+    const works = num(oh.labourPerKg) + num(oh.boilerFuelPerKg) + num(oh.electricityPerKg) + num(oh.indirectPerKg);
+    const fillKg = num(v.fillWeightG) / 1000;
+    const nm = (pc.perKg + works) * fillKg, nmGst = pc.gstPerKg * fillKg;
+    const lam = v.laminate || {};
+    const film = lam.ratePerKg && lam.pouchesPerKg ? num(lam.ratePerKg) / num(lam.pouchesPerKg) : 0;
+    const filmGst = lam.ratePerKg && lam.pouchesPerKg ? (num(lam.ratePerKg) * 0.18) / num(lam.pouchesPerKg) : 0;
+    let pouches, pack, packGst;
+    if (v.packingType === 'box') {
+      const ct = v.carton || {};
+      pouches = num(ct.pouchesPerCarton); pack = num(ct.rate); packGst = pack * 0.05;
+    } else {
+      const pb = v.primaryBag || {}, mb = v.masterBag || {}, count = num(mb.primaryBagsPerMaster);
+      pouches = num(pb.pouchesPerBag) * count; pack = num(pb.ratePerBag) * count + num(mb.ratePerBag); packGst = pack * 0.18;
+    }
+    const toy = pouches > 0 ? toysOf(v, pouches) / pouches : 0;
+    const freight = freightOf(v, mode);
+    const cost = (nm + film + toy) * pouches + pack + freight;
+    const inputTax = (nmGst + filmGst) * pouches + packGst;
+    const netCost = cost + (cost * 0.05 - inputTax);
+    const profit = num(v.sellingPricePerUnit) - num(v.scheme) - netCost;
+    return { cost, netCost, profit, pct: netCost > 0 ? (profit / netCost) * 100 : 0 };
+  }
+
+  /* ---------- shared by both: toys, and freight with the old app's 40 / 60 when it is blank ---------- */
+  function toysOf(v, pouches) {
+    const toys = list(v.toys);
+    if (toys.some((t) => num(t.qty) > 0 && num(t.rate) > 0)) return toys.reduce((s, t) => s + num(t.qty) * num(t.rate), 0);
+    return (num(v.toyCostPerPouch) || 0) * pouches;
+  }
+  const freightOf = (v, mode) => (mode === 'out' ? num(v.freightOutstation || 60) : num(v.freightLocal) || 40);
+
+  /* ---------- everything for one set of data ---------- */
+  function create(input) {
+    const set = { ...DEFAULTS, ...(input.settings || {}) };
+    const what = input.whatIf || {};
+    const newRates = what.rates || {};
+    const zeroRateOk = set.zeroRateOk || {}, zeroGstOk = set.zeroGstOk || {};
+    const R = mapById(input.rms), P = mapById(input.products), K = mapById(input.packs);
+    const OS = mapById(input.subs);                 // the old app's sub-recipes
+    const S = mapById(input.newSubs, input.subs);   // both together
+    const V = mapById(input.newRecipes);            // this app's own versions of product recipes (id = product id)
+    const X = mapById(input.packExtras);            // this app's own entries for a pack (id = pack id)
+    const newSubIds = new Set((input.newSubs || []).map((s) => s.id));
+    const overhead = input.overhead || null;
+
+    const wasteP = percent(set.wasteProduct, 100), wasteF = percent(set.wasteFilm, 100);
+    const refundPct = percent(set.refund, 100.0001);
+    const keep = 1 - (refundPct === null ? 0 : refundPct) / 100; // share of left-over credit that is lost
+
+    /* ----- ingredients and recipes ----- */
+    const subMemo = new Map(), prodMemo = new Map();
+
+    function ingredient(line, owner, go) {
+      const r = R.get(line.refId);
+      if (!r) {
+        const nm = line.refName || 'An item';
+        return { name: nm, missing: true, cost: null, gst: null, faults: [{ text: nm + ' in ' + owner + ' was deleted from the ingredient list', go }] };
+      }
+      const rate = num(newRates[r.id] === undefined ? r.currentRate : newRates[r.id]);
+      if (!(rate > 0) && !zeroRateOk[r.id]) return { name: r.name, cost: null, gst: null, faults: [{ text: r.name + ' has no rate', go: '#/ingredients/' + r.id }] };
+      return { name: r.name, cost: rate, gst: (rate * num(r.taxPct)) / 100, faults: [] };
+    }
+
+    // Only the line of parents is checked for a loop, so one sub-recipe may be used in many places.
+    function sub(id, path = [], line = {}, owner = '', go = '') {
+      const s = S.get(id);
+      if (!s) {
+        const nm = line.refName || 'A sub-recipe';
+        return { name: nm, missing: true, cost: null, gst: null, faults: [{ text: nm + ' in ' + owner + ' was deleted from the sub-recipes', go }] };
+      }
+      if (path.includes(id)) {
+        const chain = [...path.slice(path.indexOf(id)), id].map((i) => (S.get(i) || {}).name || 'this recipe');
+        return { name: s.name, cost: null, gst: null, faults: [{ text: 'These sub-recipes use each other in a circle: ' + chain.join(' \u203a '), go: '#/subrecipes/' + id }] };
+      }
+      if (subMemo.has(id)) return subMemo.get(id);
+      const out = { name: s.name, ...recipe(s.bom, s.outputKg, [...path, id], s.name, '#/subrecipes/' + id) };
+      subMemo.set(id, out);
+      return out;
+    }
+
+    // Cost and GST per kg of output. One fault anywhere below means no figure at all.
+    function recipe(bom, outKg, path, name, go) {
+      const faults = [], rows = [];
+      let cost = 0, gst = 0, inKg = 0;
+      const lines = list(bom);
+      if (Array.isArray(bom) && bom.some((l) => !l || typeof l !== 'object')) faults.push({ text: name + ' has a damaged line', go });
+      if (!lines.length) faults.push({ text: name + ' has an empty recipe', go });
+      else if (!(num(outKg) > 0)) faults.push({ text: name + ' has no output kg', go });
+      for (const l of lines) {
+        const isSub = l.type === 'sub';
+        const c = isSub ? sub(l.refId, path, l, name, go) : ingredient(l, name, go);
+        const qty = num(l.qtyKg);
+        const own = qty > 0 ? [] : [{ text: c.name + ' in ' + name + ' has no quantity', go }];
+        const bad = c.faults.length + own.length > 0;
+        faults.push(...own, ...c.faults);
+        inKg += qty;
+        rows.push({ type: isSub ? 'sub' : 'rm', refId: l.refId, name: c.name, qty, rate: c.cost, cost: bad ? null : qty * c.cost, missing: !!c.missing, faults: [...own, ...c.faults] });
+        if (!bad) { cost += qty * c.cost; gst += qty * c.gst; }
+      }
+      const out = num(outKg), ok = !faults.length;
+      return { rows, inKg, outKg: out, yieldPct: inKg > 0 && out > 0 ? (out / inKg) * 100 : null, total: ok ? cost : null, cost: ok ? cost / out : null, gst: ok ? gst / out : null, faults: unique(faults) };
+    }
+
+    // A product with the recipe that is in use: the old app's, or this app's own version.
+    function product(id) {
+      if (prodMemo.has(id)) return prodMemo.get(id);
+      const p = P.get(id);
+      let out = null;
+      if (p) {
+        const ver = V.get(id), usingNew = !!(ver && ver.use);
+        const src = usingNew ? ver : p;
+        const r = recipe(src.bom, src.batchOutputKg, [], p.name, '#/products/' + id);
+        const faults = r.faults.slice();
+        if (wasteP === null) faults.push({ text: 'Product wastage in Settings must be from 0 to below 100', go: '#/settings' });
+        const ok = !faults.length;
+        // Wastage is applied once, here only, to the cost and to its GST.
+        out = { ...r, usingNew, version: ver || null, perKg: ok ? r.cost / (1 - wasteP / 100) : null, gstPerKg: ok ? r.gst / (1 - wasteP / 100) : null, faults };
+      }
+      prodMemo.set(id, out);
+      return out;
+    }
+
+    /* ----- things that do not stop the sum but can make it wrong ----- */
+    const works0 = overhead && !['labourPerKg', 'boilerFuelPerKg', 'electricityPerKg', 'indirectPerKg'].some((k) => num(overhead[k]) > 0);
+    const wasChanged = (mark, outKg, bom) => !!mark && mark !== recipeMark(outKg, bom);
+    // The old app's sub-recipe that this one was copied from, if it was changed there later.
+    function changedOriginal(s) {
+      const o = s && s.copyOf ? OS.get(s.copyOf) : null;
+      return o && wasChanged(s.mark, o.outputKg, o.bom) ? o : null;
+    }
+    const versionOutdated = (id) => { const p = P.get(id), ver = V.get(id); return !!(p && ver && wasChanged(ver.mark, p.batchOutputKg, p.bom)); };
+    const alertMemo = new Map();
+    function alertsOf(id) {
+      if (alertMemo.has(id)) return alertMemo.get(id);
+      const p = P.get(id), out = [];
+      if (p) {
+        const r = product(id), src = r.usingNew ? V.get(id) : p;
+        const tooMuch = (x, name, go) => { if (x.inKg > 0 && x.outKg > x.inKg * 1.005) out.push({ text: name + ' makes ' + kgOf(x.outKg) + ' from only ' + kgOf(x.inKg) + ' of input', go }); };
+        if (r.usingNew && versionOutdated(id)) out.push({ text: 'The recipe of ' + p.name + ' was changed in the old app after this app\u2019s version was made', go: '#/products/' + id });
+        tooMuch(r, p.name, '#/products/' + id);
+        for (const { sub: s } of needs(src.bom, 1)) {
+          const o = changedOriginal(s);
+          if (o) out.push({ text: s.name + ' was copied from ' + o.name + ', which was changed in the old app later', go: '#/subrecipes/' + s.id });
+          tooMuch(sub(s.id), s.name, '#/subrecipes/' + s.id);
+        }
+      }
+      alertMemo.set(id, out);
+      return out;
+    }
+    // Ingredients of a product whose 0% GST nobody has confirmed yet.
+    const gstMemo = new Map();
+    function gstNotChecked(id) {
+      if (gstMemo.has(id)) return gstMemo.get(id);
+      const names = new Map(), seen = new Set(), p = P.get(id);
+      const walk = (bom) => { for (const l of list(bom)) {
+        if (l.type !== 'sub') { const r = R.get(l.refId); if (r && check(r) === 'gst') names.set(r.id, r.name); } else if (!seen.has(l.refId)) { seen.add(l.refId); walk((S.get(l.refId) || {}).bom); }
+      } };
+      if (p) { const ver = V.get(id); walk(ver && ver.use ? ver.bom : p.bom); }
+      const out = [...names.values()];
+      gstMemo.set(id, out);
+      return out;
+    }
+
+    /* ----- overheads for one kg ----- */
+    function works(prod) {
+      if (!overhead) return { perKg: null, faults: [{ text: 'The overheads record is missing in the old app', go: '#/settings' }] };
+      const labour = num(overhead.labourPerKg), fuel = num(overhead.boilerFuelPerKg), power = num(overhead.electricityPerKg), indirect = num(overhead.indirectPerKg);
+      if (set.labour !== 'pack') return { perKg: labour + fuel + power + indirect, making: null, other: null, faults: [] };
+      const snack = prod.category === 'snacks', wage = snack ? set.snackWage : set.karigar;
+      const other = fuel + power + indirect;
+      if (isBlank(wage)) return { perKg: null, faults: [{ text: (snack ? 'Snack wages' : 'The karigar rate') + ' per kg is blank in Settings', go: '#/settings' }] };
+      return { perKg: other + num(wage), making: num(wage), other, faults: [] };
+    }
+
+    /* ----- one pack ----- */
+    const packMemo = { local: new Map(), out: new Map() };
+    function pack(id, mode) {
+      const memo = packMemo[mode === 'out' ? 'out' : 'local'];
+      if (!memo.has(id)) memo.set(id, calcPack(id, mode));
+      return memo.get(id);
+    }
+    function calcPack(id, mode) {
+      const v = K.get(id);
+      if (!v) return null;
+      const x = X.get(id) || {}, prod = P.get(v.productId), go = '#/pack/' + id;
+      const mark = packMark(v), none = {}; // "this pack has no ..." counts only while the pack is still packed the same way
+      for (const k of Object.keys(x.none || {})) if (x.none[k] === mark) none[k] = true;
+      const faults = [], notes = [], bad = (text, ask) => faults.push({ text, go, ask });
+      const box = v.packingType === 'box', pb = v.primaryBag || {}, mb = v.masterBag || {}, ct = v.carton || {};
+
+      // How many pouches and how much product.
+      const perInner = box ? 0 : num(pb.pouchesPerBag), innerBags = box ? 0 : num(mb.primaryBagsPerMaster);
+      const pouches = box ? num(ct.pouchesPerCarton) : perInner * innerBags;
+      const fillKg = num(v.fillWeightG) / 1000, kg = fillKg * pouches;
+      if (!(pouches > 0)) bad('Pouch count is blank');
+      if (!(fillKg > 0)) bad('Fill weight is blank');
+
+      // Product and overheads.
+      const p = prod ? product(prod.id) : null;
+      if (!prod) bad('Its product was deleted in the old app');
+      else faults.push(...p.faults);
+      const w = prod ? works(prod) : { perKg: null, faults: [] };
+      faults.push(...w.faults);
+
+      // Laminate.
+      const lam = v.laminate || {}, hasFilm = num(lam.ratePerKg) > 0 && num(lam.pouchesPerKg) > 0;
+      const noFilm = !hasFilm && !!none.film && !(num(lam.ratePerKg) > 0) && !(num(lam.pouchesPerKg) > 0);
+      if (!hasFilm && !noFilm) {
+        if (num(lam.ratePerKg) > 0) bad('Laminate has no pouches per kg');
+        else bad('Laminate has no rate', num(lam.pouchesPerKg) > 0 ? undefined : 'film');
+      }
+      if (wasteF === null) faults.push({ text: 'Laminate wastage in Settings must be from 0 to below 100', go: '#/settings' });
+      const wf = 1 - (wasteF || 0) / 100;
+      const film = hasFilm ? num(lam.ratePerKg) / num(lam.pouchesPerKg) / wf : 0;
+      const filmGst = hasFilm ? (num(lam.ratePerKg) * (GST.film / 100)) / num(lam.pouchesPerKg) / wf : 0;
+
+      // Bags and bori, or carton.
+      let packing, packingGst;
+      if (box) {
+        if (!(num(ct.rate) > 0) && !none.outer) bad('Carton has no rate', 'outer');
+        packing = num(ct.rate); packingGst = packing * (GST.carton / 100);
+      } else {
+        const realInner = perInner > 1 && innerBags > 1;
+        if (realInner && !(num(pb.ratePerBag) > 0) && !none.inner) bad('Inner bag has no rate', 'inner');
+        if (!(num(mb.ratePerBag) > 0) && !none.outer) bad((realInner ? 'Bori' : 'Outer bag') + ' has no rate', 'outer');
+        packing = num(pb.ratePerBag) * innerBags + num(mb.ratePerBag); packingGst = packing * (GST.bag / 100);
+      }
+
+      // Toys.
+      const toys = toysOf(v, pouches), toyGst = percent(set.toyGst, 100);
+      if (toys > 0 && isBlank(set.toyGst)) notes.push('GST on toys is not entered in Settings, so it is counted as 0%.');
+      if (list(v.toys).some((t) => num(t.qty) > 0 && !(num(t.rate) > 0))) notes.push('A toy has a quantity but no rate, so it is counted as \u20B90.');
+
+      // Freight.
+      const freightTyped = num(mode === 'out' ? v.freightOutstation : v.freightLocal);
+      const freight = Math.max(0, freightOf(v, mode) + num(what.freight));
+      if (!(freightTyped > 0)) notes.push('Freight is blank, so \u20B9' + (mode === 'out' ? 60 : 40) + ' is used, as in the old app.');
+      const freightGst = percent(mode === 'out' ? set.freightGstOut : set.freightGstLocal, 100);
+      if (toyGst === null || freightGst === null || refundPct === null) faults.push({ text: 'A GST % in Settings cannot be used', go: '#/settings' });
+
+      // Packing wages, only when labour is counted by pack.
+      let wage = 0;
+      if (set.labour === 'pack') {
+        if (isBlank(x.wage)) bad('Packing wage is not entered for this pack', 'wage');
+        else if (x.wageFor !== mark) bad('The pack was changed after its packing wage was entered, so the wage must be checked', 'wage');
+        wage = num(x.wage);
+      }
+
+      // The total is added up in the same order as the old app, so with the new fields blank the two agree exactly.
+      const costOk = !faults.length;
+      const toyEach = pouches > 0 ? toys / pouches : 0;
+      const cost = costOk ? ((p.perKg + w.perKg) * fillKg + film + toyEach) * pouches + packing + freight + wage : null;
+      const credit = costOk ? (p.gstPerKg * fillKg + filmGst) * pouches + packingGst + (toys * (toyGst || 0)) / 100 + (freight * (freightGst || 0)) / 100 : null;
+
+      const mrp = num(v.sellingPricePerUnit), scheme = num(what.scheme) ? Math.max(0, num(v.scheme) + num(what.scheme)) : num(v.scheme);
+      const S1 = mrp - scheme;
+      if (!(mrp > 0)) bad('Selling price is blank');
+      else if (!(S1 > 0)) bad('The scheme is more than the selling price');
+      const ok = !faults.length;
+
+      const res = {
+        id, ok, costOk, faults: unique(faults), alerts: prod ? alertsOf(prod.id) : [], gstNotChecked: prod ? gstNotChecked(prod.id) : [], notes, none, noFilm, box, perInner, innerBags, pouches, kg, fillKg, mode,
+        product: p, works: w, film, packing, toys, freight, wage, cost, credit, price: mrp, scheme, net: null, gstOut: null, left: null, safe: null, safePct: null, gain: null, gainPct: null, netGst: null,
+        creditParts: costOk ? { product: p.gstPerKg * kg, film: filmGst * pouches, packing: packingGst, toys: (toys * (toyGst || 0)) / 100, freight: (freight * (freightGst || 0)) / 100 } : null,
+        // Selling price (GST inside) that leaves m% safe profit on cost.
+        priceFor(m) {
+          if (!costOk) return null;
+          const g = GST.sale / 100, want = cost * (1 + num(m) / 100);
+          return Math.max(want * (1 + g), ((1 + g) * (want + keep * credit)) / (1 + keep * g)) + scheme;
+        },
+      };
+      if (ok) {
+        const net = S1 / (1 + GST.sale / 100), gstOut = S1 - net;
+        const left = Math.max(0, credit - gstOut);
+        const safe = net - cost - keep * left;
+        const gain = set.gst === 'cash' ? net - cost : S1 - cost - credit + (1 - keep) * (credit - gstOut);
+        Object.assign(res, { net, gstOut, left, safe, safePct: (safe / cost) * 100, gain, gainPct: (gain / cost) * 100, netGst: gstOut - credit });
+        // Nobody in this trade earns or loses this much. It is nearly always a wrong weight, count or rate.
+        if (res.safePct > 50 || res.safePct < -40) res.alerts = [...res.alerts, { text: 'A ' + (safe > 0 ? 'profit' : 'loss') + ' of ' + Math.abs(res.safePct).toFixed(0) + '% is hardly possible. Check the weight, pouch count, rates and price of this pack in the old app', go }];
+      }
+      return res;
+    }
+
+    /* ----- the old app's figure for the same pack ----- */
+    const oldProdMemo = new Map();
+    function old(id, mode) {
+      const v = K.get(id);
+      if (!v) return null;
+      if (!oldProdMemo.has(v.productId)) oldProdMemo.set(v.productId, oldProduct(P.get(v.productId), R, OS));
+      return oldPack(v, oldProdMemo.get(v.productId), overhead, mode);
+    }
+
+    /* ----- where a thing is used ----- */
+    const users = new Map(); // item id -> recipes that use it directly
+    const addUsers = (bom, kind, id, name) => {
+      for (const ref of new Set(list(bom).map((l) => l.refId))) {
+        if (!users.has(ref)) users.set(ref, []);
+        users.get(ref).push({ kind, id, name });
+      }
+    };
+    for (const s of S.values()) addUsers(s.bom, 'sub', s.id, s.name);
+    for (const p of P.values()) { const ver = V.get(p.id); addUsers(ver && ver.use ? ver.bom : p.bom, 'product', p.id, p.name); }
+    // All sub-recipes and products an item reaches, directly or through other sub-recipes.
+    function reach(id) {
+      const subs = new Map(), products = new Map(), todo = [id], seen = new Set([id]);
+      while (todo.length) {
+        for (const u of users.get(todo.pop()) || []) {
+          if (u.kind === 'product') products.set(u.id, u.name);
+          else { subs.set(u.id, u.name); if (!seen.has(u.id)) { seen.add(u.id); todo.push(u.id); } }
+        }
+      }
+      return { subs: [...subs].map(([i, name]) => ({ id: i, name })), products: [...products].map(([i, name]) => ({ id: i, name })) };
+    }
+    // Every recipe that names this sub-recipe, versions that are switched off included. Used before a delete.
+    function namedIn(id) {
+      const has = (bom) => list(bom).some((l) => l.refId === id);
+      const out = [];
+      for (const s of S.values()) if (has(s.bom)) out.push(s.name);
+      for (const p of P.values()) { const ver = V.get(p.id); if (has(p.bom) || (ver && has(ver.bom))) out.push(p.name); }
+      return out;
+    }
+    // Would the recipe "parent" end up inside itself if it used "child"?
+    function wouldLoop(parent, child) {
+      const seen = new Set(), todo = [child];
+      while (todo.length) {
+        const id = todo.pop();
+        if (id === parent) return true;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const l of list((S.get(id) || {}).bom)) if (l.type === 'sub') todo.push(l.refId);
+      }
+      return false;
+    }
+    // Every sub-recipe needed for a recipe, with the kg needed of each. Used by the recipe sheets.
+    function needs(bom, times) {
+      const kg = new Map(), order = [];
+      const walk = (lines, k, path) => {
+        for (const l of list(lines)) {
+          if (l.type !== 'sub') continue;
+          const s = S.get(l.refId);
+          if (!s || path.includes(s.id)) continue;
+          const q = num(l.qtyKg) * k;
+          if (!kg.has(s.id)) order.push(s.id);
+          kg.set(s.id, (kg.get(s.id) || 0) + q);
+          if (num(s.outputKg) > 0) walk(s.bom, q / num(s.outputKg), [...path, s.id]);
+        }
+      };
+      walk(bom, times, []);
+      return order.map((id) => ({ sub: S.get(id), kg: kg.get(id) }));
+    }
+
+    function level(pct) {
+      const p = Number(Number(pct).toFixed(1)); // the same rounding as on screen, so colour and number agree
+      return p < num(set.lossBelow) ? 'bad' : p < num(set.thinBelow) ? 'warn' : 'ok';
+    }
+
+    // Which ingredients still need a look.
+    function check(r) {
+      if (!(num(r.currentRate) > 0) && !zeroRateOk[r.id]) return 'rate';
+      if (!(num(r.taxPct) > 0) && !zeroGstOk[r.id]) return 'gst';
+      return null;
+    }
+
+    return {
+      set, overhead,
+      rms: input.rms || [], products: input.products || [], packs: input.packs || [],
+      subs: [...S.values()], isNewSub: (id) => newSubIds.has(id),
+      getRm: (id) => R.get(id), getSub: (id) => S.get(id), getProduct: (id) => P.get(id), getPack: (id) => K.get(id), getVersion: (id) => V.get(id), getExtra: (id) => X.get(id),
+      sub: (id) => sub(id), product, pack, old, works, noOverheads: !!works0, changedOriginal: (id) => changedOriginal(S.get(id)), versionOutdated,
+      preview: (bom, outKg, selfId, name) => recipe(bom, outKg, selfId ? [selfId] : [], name || 'This recipe', ''),
+      reach, namedIn, wouldLoop, needs, level, check,
+    };
+  }
+
+  function unique(faults) {
+    const seen = new Set();
+    return faults.filter((f) => !seen.has(f.text) && seen.add(f.text));
+  }
+
+  return { create, DEFAULTS, GST, num, isBlank, list, recipeMark, packMark };
+})();
+</script>
+<script id="sample">
+/* =====================================================================
+   2. SAMPLE DATA
+   Invented names and figures, used only by "Try it with sample data".
+   Nothing here comes from the real database.
+   ===================================================================== */
+const Sample = (function () {
+  const rm = (id, name, currentRate, taxPct, ...hist) => ({ id, name, currentRate, taxPct, rateHistory: hist.map(([date, rate]) => ({ date, rate })) });
+  const R = (refId, qtyKg) => ({ type: 'rm', refId, qtyKg }), S = (refId, qtyKg) => ({ type: 'sub', refId, qtyKg });
+  const bori = (a, b, inner, outer) => ({ packingType: 'bag', carton: null, primaryBag: { ratePerBag: inner, pouchesPerBag: a }, masterBag: { ratePerBag: outer, primaryBagsPerMaster: b } });
+  const bag = (n, rate) => bori(1, n, 0, rate);
+  const box = (n, rate) => ({ packingType: 'box', carton: { type: 'Kraft', rate, taxPct: 5, pouchesPerCarton: n }, primaryBag: null, masterBag: null });
+  const pack = (id, productId, mrp, fillWeightG, packing, film, perKg, sell, local, out, extra) => ({
+    id, productId, mrp, fillWeightG, ...packing, laminate: { sizeDesc: '', ratePerKg: film, pouchesPerKg: perKg }, sellingPricePerUnit: sell, scheme: 0, freightLocal: local, freightOutstation: out, ...extra,
+  });
+
+  function data() {
+    const d = {
+      rms: [
+        rm('i01', 'Chana Besan', 80, 0, ['2026-08-10', 84], ['2026-10-22', 78], ['2026-12-12', 80]),
+        rm('i02', 'Matar Besan', 55, 0, ['2026-10-22', 54], ['2026-12-12', 55]),
+        rm('i03', 'Aloo Flakes', 108, 5, ['2026-11-18', 108]),
+        rm('i04', 'Maida', 34, 0, ['2026-11-18', 34]),
+        rm('i05', 'Makka Grit', 27, 0, ['2026-12-12', 27]),
+        rm('i06', 'Chawal Grit', 29, 0, ['2026-12-12', 29]),
+        rm('i07', 'Oil (Refined)', 145, 5, ['2026-09-01', 138], ['2026-11-10', 149], ['2026-12-20', 145]),
+        rm('i08', 'Moongfali Dana', 122, 0, ['2026-12-20', 122]),
+        rm('i09', 'Moong Dal', 98, 0, ['2026-12-05', 98]),
+        rm('i10', 'Masoor Dal', 76, 0, ['2026-12-05', 76]),
+        rm('i11', 'Cornflakes (Raw)', 64, 5, ['2026-11-05', 64]),
+        rm('i12', 'Red Mirchi', 180, 0, ['2026-08-09', 186], ['2026-10-14', 172], ['2026-12-02', 180]),
+        rm('i13', 'Haldi', 168, 5, ['2026-12-02', 168]),
+        rm('i14', 'Chat Masala', 140, 0, ['2026-11-18', 140]),
+        rm('i15', 'Safed Namak', 7, 0, ['2026-11-05', 7]),
+        rm('i16', 'Chini (Sugar)', 45, 0, ['2026-11-05', 45]),
+        rm('i17', 'Citric Acid', 0, 18),
+        rm('i18', 'Heeng', 1600, 5, ['2026-09-15', 1600]),
+        rm('i19', 'Tomato Seasoning', 215, 18, ['2026-10-30', 215]),
+      ],
+      subs: [
+        { id: 's1', name: 'Masala Mix', type: 'blending', inputKg: 50, outputKg: 50, yieldPct: 100, bom: [R('i12', 12), R('i13', 4), R('i14', 16), R('i15', 14), R('i16', 4)] },
+        { id: 's2', name: 'Plain Sev', type: 'extrusion', inputKg: 137, outputKg: 128, yieldPct: 93.4, bom: [R('i01', 70), R('i02', 25), R('i07', 40), R('i15', 2)] },
+        { id: 's3', name: 'Papdi', type: 'extrusion', inputKg: 110, outputKg: 100, yieldPct: 90.9, bom: [R('i02', 72), R('i07', 36), R('i15', 1.8), R('i18', 0.2)] },
+        { id: 's4', name: 'Fried Moong', type: 'frying', inputKg: 126, outputKg: 106, yieldPct: 84.1, bom: [R('i09', 100), R('i07', 24), R('i15', 2)] },
+        { id: 's5', name: 'Fried Masoor', type: 'frying', inputKg: 125, outputKg: 110, yieldPct: 88, bom: [R('i10', 100), R('i07', 23), R('i15', 2)] },
+        { id: 's6', name: 'Boondi Base', type: 'frying', inputKg: 133, outputKg: 118, yieldPct: 88.7, bom: [R('i01', 60), R('i02', 35), R('i07', 36), R('i15', 2)] },
+        { id: 's7', name: 'Puff Base', type: 'extrusion', inputKg: 106, outputKg: 98, yieldPct: 92.5, bom: [R('i05', 84), R('i06', 20), R('i15', 2)] },
+        { id: 's8', name: 'Aloo Bhujia Base', type: 'extrusion', inputKg: 118, outputKg: 108, yieldPct: 91.5, bom: [R('i01', 42), R('i02', 22), R('i03', 18), R('i07', 33), R('i12', 0.7), R('i14', 1), R('i15', 1.3)] },
+        { id: 's9', name: 'Nimbu Masala', type: 'blending', inputKg: 20, outputKg: 20, yieldPct: 100, bom: [R('i17', 1), R('i14', 12), R('i15', 7)] },
+      ],
+      newSubs: [
+        { id: 'n1', name: 'Aloo Bhujia Base (new)', type: 'extrusion', rev: 1, inputKg: 118, outputKg: 108, yieldPct: 91.5, bom: [R('i01', 42), R('i02', 22), R('i03', 18), R('i07', 33), S('s1', 3)] },
+      ],
+      products: [
+        { id: 'p1', name: 'Aloo Bhujia', category: 'namkeen', productType: 'namkeen', subVariety: 'Bhujia', batchOutputKg: 100, bom: [S('s8', 92), R('i08', 6), S('s1', 2)], notes: 'Masala last, when the bhujia is cool.' },
+        { id: 'p2', name: 'Boondi', category: 'namkeen', productType: 'namkeen', subVariety: 'Boondi', batchOutputKg: 100, bom: [S('s6', 98), S('s1', 2)] },
+        { id: 'p3', name: 'Shahi Masoor', category: 'namkeen', productType: 'namkeen', subVariety: 'Dal', batchOutputKg: 100, bom: [S('s5', 82), S('s2', 16), S('s1', 2)] },
+        { id: 'p4', name: 'Moong Mix', category: 'namkeen', productType: 'namkeen', subVariety: 'Mixture', batchOutputKg: 100, bom: [S('s4', 70), S('s2', 28), S('s1', 2)] },
+        { id: 'p5', name: 'Heeng Papdi', category: 'namkeen', productType: 'namkeen', subVariety: 'Papdi', batchOutputKg: 100, bom: [S('s3', 99), S('s1', 1)] },
+        { id: 'p6', name: 'Ringo', category: 'snacks', productType: 'puff_normal', subVariety: 'Puff', batchOutputKg: 100, bom: [S('s7', 78), R('i07', 17), S('s1', 5)] },
+        { id: 'p7', name: 'Chilli Garlic Pasta', category: 'snacks', productType: 'fryum_normal', subVariety: 'Fryums', batchOutputKg: 100, bom: [R('i04', 74), R('i07', 25), R('i19', 5)] },
+        { id: 'p8', name: 'Cornflakes Mix', category: 'namkeen', productType: 'namkeen', subVariety: 'Mixture', batchOutputKg: 100, bom: [R('i11', 58), R('i07', 24), R('i08', 14), S('s1', 4)] },
+        { id: 'p9', name: 'Nimbu Moong', category: 'namkeen', productType: 'namkeen', subVariety: 'Dal', batchOutputKg: 100, bom: [S('s4', 97), S('s9', 3)] },
+      ],
+      newRecipes: [
+        { id: 'p1', use: true, rev: 1, batchOutputKg: 100, bom: [S('n1', 94), R('i08', 6)] },
+      ],
+      packs: [
+        pack('v01', 'p1', 5, 20, bori(12, 22, 2, 15), 220, 480, 912, 40, 65),
+        pack('v02', 'p1', 10, 42, bori(12, 14, 2.4, 15), 220, 300, 1085, 40, 70),
+        pack('v03', 'p1', 240, 1000, bag(30, 25), 230, 75, 3999, 60, 110),
+        pack('v04', 'p2', 120, 1000, bag(30, 25), 230, 75, 3890, 60, 110),
+        pack('v05', 'p3', 5, 21, bori(12, 22, 2, 15), 220, 480, 930, 40, 65),
+        pack('v06', 'p3', 20, 90, bori(10, 12, 2.8, 18), 225, 170, 1590, 40, 75, { scheme: 20 }),
+        pack('v07', 'p4', 10, 40, bori(12, 14, 2.4, 15), 0, 300, 990, 40, 70),
+        pack('v08', 'p5', 110, 400, box(20, 26), 245, 120, 1210, 40, 60),
+        pack('v09', 'p6', 5, 14, bori(12, 20, 2.5, 18), 220, 380, 515, 40, 75),
+        pack('v10', 'p7', 5, 16, bori(12, 20, 2.5, 18), 220, 380, 640, 40, 75, { toys: [{ qty: 240, rate: 0.2 }, { qty: 0, rate: 0 }], toyCostPerPouch: 0 }),
+        pack('v11', 'p8', 140, 700, bag(24, 24), 230, 95, 2145, 60, 100),
+        pack('v12', 'p9', 10, 38, bori(12, 14, 2.4, 15), 220, 300, 940, 40, 70),
+      ],
+      packExtras: [],
+      overhead: { labourPerKg: 6.5, boilerFuelPerKg: 1.5, electricityPerKg: 0.8, indirectPerKg: 0.7 },
+      settings: { rev: 1, zeroGstOk: { i01: true, i02: true, i04: true, i05: true, i06: true, i15: true } },
+    };
+    // Lines carry the item's name too, as in the real lists.
+    const names = {};
+    [...d.rms, ...d.subs, ...d.newSubs].forEach((x) => { names[x.id] = x.name; });
+    [...d.subs, ...d.newSubs, ...d.products, ...d.newRecipes].forEach((r) => r.bom.forEach((l) => { l.refName = names[l.refId]; }));
+    d.packs.forEach((v) => { v.productName = d.products.find((p) => p.id === v.productId).name; });
+    return d;
+  }
+  return { data };
+})();
+</script>
+<script id="store">
+/* =====================================================================
+   3. LOGIN AND DATA
+   Reads the old app's five lists live and never writes to them.
+   Saves only to this app's own four lists, whose names start with "new_".
+   ===================================================================== */
+const Store = (function () {
+  // The same database as the old app. These values are not secret; the login and the database rules are the lock.
+  const CONFIG = {
+    apiKey: 'AIzaSyA9nnMlZuHFB8Rdv3PQIX7nyk1gXYzXtnQ',
+    authDomain: 'maruti-costing.firebaseapp.com',
+    projectId: 'maruti-costing',
+    storageBucket: 'maruti-costing.firebasestorage.app',
+    messagingSenderId: '237752171355',
+    appId: '1:237752171355:web:61fb7c4f68b75086abf87e',
+  };
+  const OLD = { rms: 'rawMaterials', subs: 'subRecipes', products: 'products', packs: 'packVariants' }; // read only
+  const NEW = { newSubs: 'new_subRecipes', newRecipes: 'new_recipes', packExtras: 'new_packs', settings: 'new_settings' };
+  const NEEDED = [...Object.keys(OLD), 'overhead', ...Object.keys(NEW)];
+  const IDLE_MS = 5 * 60 * 1000;   // logs out after 5 minutes without use, like the old app
+  const SAVE_WAIT_MS = 20000;
+  const BEAT_MS = 60 * 1000;       // while the page is in use, checks the line to the database once a minute
+
+  let auth = null, db = null, stops = [], timers = [];
+  const waiting = new Set();       // lists whose last answer did not come from the server
+  let state = { stage: 'start', user: null, sample: false, data: {}, version: 0, offline: false, offlineSince: 0, seenAt: null, slow: false, problem: null, guard: null, byeReason: '' };
+  const watchers = new Set();
+  const set = (patch) => {
+    if (patch.offline && !state.offline) patch = { ...patch, offlineSince: Date.now() };
+    state = { ...state, ...patch };
+    watchers.forEach((f) => f());
+  };
+
+  /* ---------- login ---------- */
+  function start() {
+    if (!window.firebase || !firebase.auth || !firebase.firestore) return set({ stage: 'login', problem: 'library' });
+    // Its own name, so a login here never mixes with the old app's login in the same browser tab.
+    const app = firebase.initializeApp(CONFIG, 'costing-new');
+    auth = app.auth(); db = app.firestore();
+    auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(() => {});
+    auth.onAuthStateChanged((user) => {
+      if (state.sample) return;
+      closeLists();
+      if (user) openLists(user);
+      else set({ stage: 'login', user: null, data: {}, problem: null, guard: null, offline: false });
+    });
+    ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'].forEach((e) => window.addEventListener(e, () => { lastUse = Date.now(); }, { passive: true, capture: true }));
+    setInterval(() => {
+      if (!state.user) return;
+      if (Date.now() - lastUse >= IDLE_MS) return logout('idle');
+      const inUse = document.visibilityState === 'visible' && Date.now() - lastUse < 2 * BEAT_MS;
+      if (state.stage === 'ready' && (state.offline || (inUse && Date.now() - lastBeat >= BEAT_MS))) beat();
+    }, 10000);
+    window.addEventListener('offline', () => state.stage === 'ready' && set({ offline: true }));
+    window.addEventListener('online', () => state.stage === 'ready' && beat());
+  }
+  let lastUse = Date.now(), lastBeat = Date.now(), beats = 0, beating = false, saving = 0;
+
+  /* ---------- is the line to the database alive? ----------
+     When the Wi-Fi stays on but the internet behind it is gone, the Firebase library can need minutes to notice, and
+     sometimes it does not start listening again by itself. So the app reads one small record straight from the server
+     once a minute. After a break, and every 5 minutes, it also makes the library listen afresh. */
+  const STOP = new Error('stop');
+  const within = (ms, job) => { let t; return Promise.race([job, new Promise((_, no) => { t = setTimeout(() => no(new Error('late')), ms); })]).finally(() => clearTimeout(t)); };
+  async function beat() {
+    if (beating || saving || state.sample || !state.user) return;
+    beating = true; lastBeat = Date.now();
+    let alive = true;
+    // The read is made inside a transaction because that always goes to the server. STOP ends it, so nothing is written.
+    try { await within(8000, db.runTransaction(async (t) => { await t.get(db.collection(NEW.settings).doc('main')); throw STOP; })); }
+    catch (e) { alive = e === STOP || (e && e.code === 'permission-denied'); }
+    beating = false;
+    if (!state.user || state.stage !== 'ready') return;
+    if (!alive) return set({ offline: true }); // also redraws the notice
+    if (state.offline || ++beats % 5 === 0) await listenAfresh();
+    if (state.offline && !waiting.size) set({ offline: false, seenAt: new Date() });
+    else if (!state.offline) state.seenAt = new Date(); // no need to redraw for this
+    if (state.guard === null) checkGuard();
+  }
+  async function listenAfresh() {
+    try { await within(8000, db.disableNetwork().then(() => db.enableNetwork())); } catch (e) { /* the next check tries again */ }
+    const t0 = Date.now(); // the lists report back within a moment
+    while (waiting.size && Date.now() - t0 < 6000) await new Promise((r) => setTimeout(r, 100));
+  }
+
+  async function login(email, password) {
+    if (!auth) throw new Error('The login service did not load. Check the internet and reload the page.');
+    try {
+      await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
+      await auth.signInWithEmailAndPassword(email.trim(), password);
+      lastUse = lastBeat = Date.now();
+      set({ byeReason: '' });
+    } catch (e) {
+      const known = {
+        'auth/invalid-email': 'That is not a complete email address.',
+        'auth/user-disabled': 'This login has been switched off.',
+        'auth/too-many-requests': 'Too many tries. Wait a few minutes and try again.',
+        'auth/network-request-failed': 'No internet. Check the connection and try again.',
+      };
+      throw new Error(known[e.code] || (/credential|password|user-not-found/.test(e.code || '') ? 'Wrong email or password.' : 'Could not log in. Please try again.'));
+    }
+  }
+  function logout(reason = '') {
+    if (state.sample) return set({ stage: 'login', sample: false, data: {}, byeReason: '' });
+    set({ byeReason: reason });
+    return auth.signOut();
+  }
+
+  /* ---------- reading ---------- */
+  function openLists(user) {
+    set({ stage: 'loading', user: { email: user.email }, data: {}, problem: null, guard: null, slow: false, offline: false });
+    const live = { includeMetadataChanges: true };
+    for (const [key, name] of Object.entries({ ...OLD, ...NEW })) {
+      stops.push(db.collection(name).onSnapshot(live, (snap) => {
+        // Nothing new only if the answer before this one was used too. One that came from memory was not (see receive).
+        const same = key in state.data && !waiting.has(key) && !snap.docChanges().length;
+        receive(key, snap.metadata.fromCache, same ? null : () => snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      }, (e) => refused(key, e)));
+    }
+    stops.push(db.collection('overhead').doc('rates').onSnapshot(live, (snap) => receive('overhead', snap.metadata.fromCache, () => (snap.exists ? snap.data() : null)), (e) => refused('overhead', e)));
+    timers.push(setTimeout(() => state.stage === 'loading' && set({ slow: true }), 12000));
+  }
+  function closeLists() {
+    stops.forEach((f) => f()); timers.forEach(clearTimeout);
+    stops = []; timers = []; waiting.clear();
+  }
+  // An answer from memory instead of the server is never used as data: when the internet is down
+  // it can be an empty list, and an empty list would look like "no ingredients".
+  function receive(key, fromCache, read) {
+    if (fromCache) {
+      waiting.add(key);
+      if (state.stage === 'ready') timers.push(setTimeout(() => waiting.size && set({ offline: true }), 4000));
+      return;
+    }
+    waiting.delete(key);
+    const patch = {};
+    if (read) {
+      let value = read();
+      if (key === 'settings') value = value.find((d) => d.id === 'main') || {};
+      if (['rms', 'subs', 'products', 'newSubs'].includes(key)) value = value.map((d) => ({ ...d, name: d.name ? String(d.name) : 'No name' }));
+      patch.data = { ...state.data, [key]: value };
+      patch.version = state.version + 1;
+    }
+    if (!waiting.size) { patch.offline = false; patch.seenAt = new Date(); }
+    const have = patch.data || state.data;
+    const first = state.stage === 'loading' && NEEDED.every((k) => k in have);
+    if (first) { patch.stage = 'ready'; patch.seenAt = new Date(); }
+    set(patch);
+    if (first) checkGuard();
+  }
+  function refused(key, e) {
+    closeLists();
+    set({ stage: 'refused', problem: { key, code: (e && e.code) || 'unknown' } });
+  }
+  // Proves that this login cannot change the old app's data. It tries to edit an ingredient that does not exist,
+  // so nothing can change whatever the answer is: "permission-denied" = locked, "not-found" = the lock is missing.
+  async function checkGuard() {
+    let guard = null;
+    try { await db.collection(OLD.rms).doc('new-app-check').update({ check: true }); guard = 'open'; }
+    catch (e) { guard = e.code === 'permission-denied' ? 'locked' : e.code === 'not-found' ? 'open' : null; }
+    if (state.user) set({ guard });
+  }
+
+  /* ---------- saving: everything goes through commit(), all of it or nothing ----------
+     Each step: { list, id, data, rev }     refused if the record changed since it was opened
+                { list, id, data, expect }  refused if one of these fields changed since it was opened
+                { list, id, patch(now) }    small change worked out from the latest record
+                { list, id, rev, remove: true }                                              */
+  const plain = (v) => (v === undefined || v === '' ? null : v);
+  const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+  const fail = (code, text) => Object.assign(new Error(text), { code });
+  function plan(step, now) { // now = the record as it is in the database, or null
+    if (step.rev !== undefined && ((now && now.rev) || 0) !== (step.rev || 0)) throw fail('changed', 'This was changed somewhere else after you opened it, so nothing was saved. Press Discard to see the latest.');
+    if (step.expect) for (const k of Object.keys(step.expect)) if (!same((now || {})[k], step.expect[k])) throw fail('changed', 'This was changed somewhere else after you opened it, so nothing was saved. Press Discard to see the latest.');
+    if (step.remove) return null;
+    return { ...(step.patch ? step.patch(now || {}) : step.data), rev: ((now && now.rev) || 0) + 1 };
+  }
+  async function commit(steps) {
+    for (const s of steps) if (!NEW[s.list]) throw fail('blocked', 'This app does not write to that list.');
+    if (state.sample) return commitSample(steps);
+    if (navigator.onLine === false) throw fail('offline', 'No internet. Nothing was saved.');
+    const by = state.user ? state.user.email : '';
+    const refs = steps.map((s) => db.collection(NEW[s.list]).doc(s.id));
+    const saveId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    let want = [], gone = false, sent = false;
+    const job = db.runTransaction(async (t) => {
+      if (gone) throw STOP; // he has already been told to look, so a late second try must not save it
+      const snaps = await Promise.all(refs.map((r) => t.get(r)));
+      // The library tries again when an answer is lost. If the first try did go through, this finds it and stops there.
+      if (sent && (snaps.some((s) => s.exists && s.data().saveId === saveId) || (steps.every((s) => s.remove) && snaps.every((s) => !s.exists)))) return;
+      const todo = steps.map((s, i) => plan(s, snaps[i].exists ? snaps[i].data() : null));
+      want = todo.map((d, i) => ({ list: steps[i].list, id: steps[i].id, rev: d ? d.rev : null }));
+      todo.forEach((d, i) => {
+        if (!d) return t.delete(refs[i]);
+        const rec = { ...d, saveId, updatedBy: by, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+        if (snaps[i].exists) t.update(refs[i], rec); else t.set(refs[i], rec);
+      });
+      sent = true;
+    });
+    let timer;
+    const late = new Promise((_, no) => { timer = setTimeout(() => no(fail('late', 'No answer from the database yet. Check the internet, then look at the list before you save again.')), SAVE_WAIT_MS); });
+    saving++;
+    try { await Promise.race([job, late]); await arrived(want); }
+    catch (e) {
+      job.catch(() => {});
+      gone = true;
+      if (e.code === 'late') set({ offline: true });
+      if (['changed', 'late', 'offline'].includes(e.code)) throw e;
+      if (e.code === 'permission-denied') throw fail(e.code, 'The database did not allow this, so nothing was saved. Check that you used the new app\'s login and that the new rules are in place.');
+      if (['unavailable', 'deadline-exceeded', 'cancelled'].includes(e.code)) { set({ offline: true }); throw fail(e.code, sent ? 'The answer from the database got lost, so it may or may not be saved. When the internet is back, look at the list before you save again.' : 'The database could not be reached. Nothing was saved. Try again when the internet is back.'); }
+      if (['failed-precondition', 'aborted'].includes(e.code)) throw fail(e.code, 'Someone else was saving at the same moment, so nothing was saved. Try again.');
+      throw fail(e.code || 'unknown', 'Nothing was saved. ' + (e.message || ''));
+    } finally { clearTimeout(timer); saving--; }
+  }
+  // After a save, waits until the live lists show it, so the screen never jumps back to old figures.
+  // If they do not show it within 3 seconds, the library has stopped listening: start it again.
+  async function arrived(want) {
+    const there = () => want.every((w) => {
+      const rec = w.list === 'settings' ? state.data.settings : (state.data[w.list] || []).find((d) => d.id === w.id);
+      return w.rev === null ? !rec : !!rec && (rec.rev || 0) >= w.rev;
+    });
+    const wait = async (ms) => { const t0 = Date.now(); while (!there() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); return there(); };
+    if (await wait(3000)) return;
+    await listenAfresh();
+    await wait(4000);
+  }
+  function commitSample(steps) {
+    const data = { ...state.data };
+    for (const s of steps) {
+      if (s.list === 'settings') { data.settings = { ...data.settings, ...plan(s, data.settings) }; continue; }
+      const now = data[s.list].find((d) => d.id === s.id) || null, next = plan(s, now);
+      data[s.list] = data[s.list].filter((d) => d.id !== s.id);
+      if (next) data[s.list] = [...data[s.list], { ...now, ...next, id: s.id }];
+    }
+    set({ data, version: state.version + 1 });
+  }
+  const newId = (list) => (state.sample ? 'x' + Math.random().toString(36).slice(2, 12) : db.collection(NEW[list]).doc().id);
+
+  function startSample() {
+    closeLists();
+    set({ stage: 'ready', sample: true, user: null, data: Sample.data(), version: state.version + 1, problem: null, guard: null, offline: false, seenAt: new Date(), byeReason: '' });
+  }
+
+  // This app's own entries, for the backup file.
+  function ownEntries() {
+    const clean = (r) => ({ ...r, updatedAt: r.updatedAt && r.updatedAt.toDate ? r.updatedAt.toDate().toISOString() : r.updatedAt || null });
+    const d = state.data;
+    return { app: 'maruti-costing-new', savedAt: new Date().toISOString(), settings: clean(d.settings || {}), subRecipes: d.newSubs.map(clean), recipes: d.newRecipes.map(clean), packs: d.packExtras.map(clean) };
+  }
+
+  return { start, login, logout, startSample, commit, newId, checkGuard, checkLine: beat, ownEntries, get: () => state, watch: (f) => { watchers.add(f); return () => watchers.delete(f); } };
+})();
+</script>
+<script id="screens">
+/* =====================================================================
+   4. SCREEN PARTS shared by all pages
+   Screens are written with Preact and htm: html`<b>${value}</b>`
+   ===================================================================== */
+const { html, render, useState, useEffect, useMemo, useRef, useErrorBoundary } = htmPreact;
+const num = Costing.num, list = Costing.list;
+
+/* ---------- numbers and names ---------- */
+const DASH = '\u2013', MINUS = '\u2212', RS = '\u20B9';
+function money(x, d = 2) {
+  if (x === null || x === undefined || !Number.isFinite(x)) return DASH;
+  const n = Number(Math.abs(x).toFixed(d));
+  return (x < 0 && n > 0 ? MINUS : '') + n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+const price = (x) => money(x, Number.isInteger(x) ? 0 : 2);
+function pct(x) {
+  if (x === null || x === undefined || !Number.isFinite(x)) return DASH;
+  const n = Math.abs(x).toFixed(1);
+  return (x < 0 && Number(n) > 0 ? MINUS : '') + n + '%';
+}
+const tidy = (n, d = 3) => Number(n.toFixed(d)).toLocaleString('en-IN', { maximumFractionDigits: d });
+const kgText = (n) => tidy(num(n)) + ' kg';
+const sheetQty = (kg) => (kg <= 0 ? '0' : kg < 1 ? tidy(kg * 1000, 1) + ' g' : tidy(kg) + ' kg'); // small amounts in grams, as on the old sheets
+const grams = (g) => (num(g) >= 1000 ? tidy(num(g) / 1000) + ' kg' : tidy(num(g)) + ' g');
+function dateText(s) {
+  const d = s ? new Date(String(s).length === 10 ? s + 'T00:00:00' : s) : null;
+  return d && !isNaN(d) ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not known';
+}
+// Reads what was typed. '' = blank, NaN = not a number.
+// A comma is accepted only where it belongs: 1,200 or 1,20,000 or 120,000. "2,5" is refused, because it could mean 2.5.
+function typed(s) {
+  const t = String(s === null || s === undefined ? '' : s).replace(/[ \u20B9%]/g, '');
+  if (t === '') return '';
+  if (t.includes(',') && !/^\d{1,3}(,\d{2})*,\d{3}(\.\d*)?$|^\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) return NaN;
+  const n = t.replace(/,/g, '');
+  return /^\d*\.?\d+$|^\d+\.$/.test(n) ? Number(n) : NaN;
+}
+const show = (v) => (Costing.isBlank(v) ? '' : String(v));
+
+const TYPES = { namkeen: 'Namkeen', puff_heavy: 'Puff, heavy', puff_normal: 'Puff, normal', fryum_heavy: 'Fryum, heavy', fryum_normal: 'Fryum, normal', kurmuray_fryed: 'Kurmuray, fried', kurmuray_roasted: 'Kurmuray, roasted', gift_snack: 'Snack with gift' };
+function typeOf(p) { // same rule as the old app
+  if (!p) return 'namkeen';
+  if (p.productType) return p.productType;
+  if (p.category === 'namkeen') return 'namkeen';
+  const s = (p.subVariety || '').toUpperCase();
+  return /GIFT|INAAMI/.test(s) ? 'gift_snack' : /PUFF/.test(s) ? 'puff_normal' : /KURMURAY|KURKURE/.test(s) ? 'kurmuray_fryed' : 'fryum_normal';
+}
+const SEGMENTS = { '5rs': '\u20B95 pack', '10rs': '\u20B910 pack', '20rs': '\u20B920 pack', family_budget: 'Family, budget', family_economy: 'Family, economy', family_premium: 'Family, premium zipper', unassigned: 'Not assigned' };
+function segmentOf(v) { // same rule as the old app
+  if (v.packSegment) return v.packSegment;
+  const m = num(v.mrp);
+  return m === 5 ? '5rs' : m === 10 ? '10rs' : m === 20 ? '20rs' : m >= 50 && m <= 120 ? 'family_budget' : m > 120 && m <= 200 ? 'family_economy' : m > 200 ? 'family_premium' : 'unassigned';
+}
+function unitOf(v) { // what one unit is called
+  if (v.packingType === 'box') return 'box';
+  return num((v.primaryBag || {}).pouchesPerBag) > 1 && num((v.masterBag || {}).primaryBagsPerMaster) > 1 ? 'bori' : 'bag';
+}
+function packedAs(v) {
+  if (v.packingType === 'box') return 'box of ' + tidy(num((v.carton || {}).pouchesPerCarton));
+  const a = num((v.primaryBag || {}).pouchesPerBag), b = num((v.masterBag || {}).primaryBagsPerMaster);
+  return unitOf(v) === 'bori' ? `bori ${a} \u00d7 ${b}` : 'bag of ' + tidy(a * b);
+}
+const packDetail = (v) => (grams(v.fillWeightG) + '|' + packedAs(v)).replace(/ /g, '\u00a0').replace('|', ' \u00b7 '); // breaks only at the dot
+const packName = (c, v) => ((c.getProduct(v.productId) || {}).name || v.productName || 'Unknown product') + ' ' + RS + tidy(num(v.mrp));
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'en', { sensitivity: 'base', numeric: true });
+const plainText = (s) => String(s || '').toLowerCase().replace(/\u00a0/g, ' ').replace(/\s*[\u00d7x]\s*(?=\d)/g, 'x').replace(/\u20B9\s*/g, '');
+const has = (text, q) => plainText(q).trim().split(/\s+/).every((w) => plainText(text).includes(w)); // "bhujia 240", "12x22" and "12 \u00d7 22" all work
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+
+/* ---------- memory while the tab is open ---------- */
+const kept = {};                    // filters and choices, kept when you move between pages
+function useKept(key, first) {
+  const [v, set] = useState(key in kept ? kept[key] : first);
+  return [v, (x) => { kept[key] = x; set(x); }];
+}
+// Unsaved work. It is kept when you move between pages, get logged out, or reload the page, and goes when the tab is closed.
+const DRAFT_BOX = 'costing-new-drafts';
+const drafts = new Map((() => { try { return JSON.parse(sessionStorage.getItem(DRAFT_BOX)) || []; } catch (e) { return []; } })()), draftWatch = new Set();
+function keepDrafts() {
+  if (Store.get().sample) return;
+  try { if (drafts.size) sessionStorage.setItem(DRAFT_BOX, JSON.stringify([...drafts])); else sessionStorage.removeItem(DRAFT_BOX); } catch (e) { /* then it is kept only until a reload */ }
+}
+function useDraft(key) {
+  const [, tick] = useState(0);
+  const put = (d) => { if (d) drafts.set(key, d); else drafts.delete(key); keepDrafts(); tick((n) => n + 1); draftWatch.forEach((f) => f()); };
+  return [drafts.get(key) || null, put];
+}
+const hasDraft = (start) => [...drafts.keys()].some((k) => k.startsWith(start));
+
+/* ---------- theme, remembered on this computer ---------- */
+const THEMES = { blue: ['Blue', '#12284C', '#F1F5FA', '#1B56B8'], peacock: ['Peacock', '#0D444C', '#EFF6F5', '#0B6873'], night: ['Night', '#0C1220', '#1A2434', '#7FB0FF'] };
+function getTheme() { try { const t = localStorage.getItem('costing-new-theme'); return THEMES[t] ? t : 'blue'; } catch (e) { return document.documentElement.dataset.colour || 'blue'; } }
+function setTheme(t) { document.documentElement.dataset.colour = t; try { localStorage.setItem('costing-new-theme', t); } catch (e) { /* private window: the colour lasts until the tab is closed */ } }
+
+/* ---------- short message at the bottom ---------- */
+let toastSet = () => {};
+const say = (text, kind = '') => toastSet({ text, kind, at: Date.now() });
+function Toast() {
+  const [t, set] = useState(null);
+  toastSet = set;
+  useEffect(() => { if (!t || t.kind === 'bad') return; const id = setTimeout(() => set(null), 4000); return () => clearTimeout(id); }, [t]);
+  return t && html`<div class=${'toast ' + t.kind} role=${t.kind === 'bad' ? 'alert' : 'status'}><span>${t.text}</span><button type="button" onClick=${() => set(null)}>Close</button></div>`;
+}
+// Runs a save. The button stays locked until there is an answer, and a failure is always shown.
+function useSave() {
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const save = async (steps, done, after) => {
+    if (busy) return false;
+    setBusy(true);
+    try { await Store.commit(steps); if (after) after(); say(done || 'Saved'); return true; }
+    catch (e) { say(e.message, 'bad'); return false; }
+    finally { if (alive.current) setBusy(false); }
+  };
+  return [save, busy];
+}
+
+// Inside a preview window the browser does not allow printing or downloads.
+const inPreview = window.self !== window.top;
+
+/* ---------- pieces ---------- */
+const PATHS = {
+  packs: 'M4 6h16M4 12h16M4 18h10', products: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', subrecipes: 'M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3',
+  ingredients: 'M12 21V9M12 9c0-3 2-5 5-5 0 3-2 5-5 5zM12 14c0-3-2-5-5-5 0 3 2 5 5 5zM12 18c0-3 2-5 5-5 0 3-2 5-5 5z', whatif: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  settings: 'M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2M12 9a3 3 0 100 6 3 3 0 000-6z', find: 'M11 4.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM16 16l4.5 4.5', back: 'M15 5l-7 7 7 7',
+};
+const Icon = ({ n }) => html`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d=${PATHS[n]} /></svg>`;
+const Chip = ({ kind = '', children }) => html`<span class=${'chip ' + kind}>${children}</span>`;
+const Pct = ({ c, v }) => (v === null || v === undefined ? html`<span class="mut">${DASH}</span>` : html`<span class=${'chip pct ' + c.level(v)}>${pct(v)}</span>`);
+const Find = ({ value, onChange, label }) => html`<label class="find"><${Icon} n="find" /><input type="search" aria-label=${label} placeholder=${label} value=${value} onInput=${(e) => onChange(e.target.value)} /></label>`;
+const Seg = ({ label, value, options, onChange, disabled }) => html`<div class="seg" role="group" aria-label=${label}>${options.map(([v, t]) => html`<button type="button" key=${v} disabled=${disabled} aria-pressed=${String(v === value)} onClick=${() => v !== value && onChange(v)}>${t}</button>`)}</div>`;
+const Pick = ({ label, value, options, onChange }) => html`<label class="pick">${label}<select value=${value} onChange=${(e) => onChange(e.target.value)}>${options.map(([v, t]) => html`<option key=${v} value=${v}>${t}</option>`)}</select></label>`;
+const Line = ({ label, sub, value, cls = '' }) => html`<div class=${'line ' + cls}><span>${label}${sub && html`<span class="small mut">${sub}</span>`}</span><span class="num">${value}</span></div>`;
+const Num = ({ value, onChange, wrong, low, ...rest }) => html`<input type="text" inputmode="decimal" autocomplete="off" class=${'inp n' + (wrong ? ' wrong' : '') + (low ? ' low' : '')} aria-invalid=${wrong ? 'true' : undefined} value=${value} onInput=${(e) => onChange(e.target.value)} ...${rest} />`;
+const Top = ({ title, back, children }) => html`<div class="row">${back && html`<a class="btn low" href=${back} aria-label="Back" title="Back"><${Icon} n="back" /></a>`}<h1>${title}</h1>${Store.get().sample && html`<${Chip} kind="plain">Sample data<//>`}<div class="grow"></div>${children}</div>`;
+const FREIGHT = [['local', 'Local'], ['out', 'Outstation']];
+function Pop({ title, onClose, children }) {
+  const ref = useRef();
+  useEffect(() => { const d = ref.current; if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }, []);
+  return html`<dialog ref=${ref} aria-label=${title} onClose=${onClose} onClick=${(e) => e.target === ref.current && ref.current.close()}><div class="stack"><h2 class="big">${title}</h2>${children}</div></dialog>`;
+}
+// A question before anything is thrown away.
+const Ask = ({ title, text, yes, onYes, onNo }) => html`<${Pop} title=${title} onClose=${onNo}><p>${text}</p><div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${onNo}>Cancel</button><button type="button" class="btn bad" onClick=${onYes}>${yes}</button></div><//>`;
+// The reasons a figure is hidden, each with a link to the place to look.
+const Faults = ({ items }) => html`${items.map((f) => html`<div class="note bad" key=${f.text}><span>${f.text}.</span>${f.go && f.go !== location.hash && html`<a class="btn" href=${f.go}>Open</a>`}</div>`)}`;
+
+/* ---------- recipe table: to look at, and to edit ---------- */
+const itemLink = (r) => (r.missing ? html`<span class="t-bad">${r.name} (deleted)</span>` : html`<a href=${(r.type === 'sub' ? '#/subrecipes/' : '#/ingredients/') + r.refId}>${r.name}</a>`);
+const Kind = ({ type }) => (type === 'sub' ? html`<${Chip}>Sub-recipe<//>` : html`<span class="mut">Ingredient</span>`);
+const RecipeHead = ({ edit }) => html`<thead><tr><th scope="col">Item</th><th scope="col" class="hide-s">Kind</th><th scope="col" class="r">Quantity</th><th scope="col" class="r hide-s">Rate ₹/kg</th><th scope="col" class="r">Cost ₹</th>${edit && html`<th scope="col"><span class="small"></span></th>`}</tr></thead>`;
+const RecipeView = ({ rows }) => html`<div class="tbl"><table class="t low flat"><${RecipeHead} /><tbody>${rows.map((r, i) => html`<tr key=${i}><th scope="row">${itemLink(r)}</th><td class="hide-s"><${Kind} type=${r.type} /></td><td class="r">${r.qty > 0 ? kgText(r.qty) : html`<${Chip} kind="bad">No quantity<//>`}</td><td class="r hide-s">${r.rate === null ? html`<${Chip} kind="bad">No rate<//>` : money(r.rate)}</td><td class="r">${money(r.cost)}</td></tr>`)}</tbody></table></div>`;
+const Totals = ({ r, children }) => html`<div class="totals"><div><span class="small">Total input</span><b class="num">${kgText(r.inKg)}</b></div>${children || html`<div><span class="small">Output</span><b class="num">${kgText(r.outKg)}</b></div>`}<div><span class="small">Yield</span><b class="num">${r.yieldPct === null ? DASH : pct(r.yieldPct)}</b></div><div><span class="small">Cost per kg</span><div class="big-n num" style="color:var(--pri)">${r.cost === null ? DASH : RS + money(r.cost)}</div></div></div>`;
+
+const NOT_ADDED = { type: 'rm', item: '', qty: '' };
+// draft = { lines: [{ type, refId, refName, qty }], output, adding }. adding = what is chosen below the list but not added yet. selfId = the sub-recipe being edited, so that it can never end up inside itself.
+function RecipeEdit({ c, draft, onChange, selfId, preview }) {
+  const { type, item, qty } = { ...NOT_ADDED, ...draft.adding }, [wrong, setWrong] = useState(false);
+  const setAdding = (patch) => onChange({ ...draft, adding: { type, item, qty, ...patch } });
+  const pickRef = useRef();
+  const used = new Set(draft.lines.map((l) => l.refId));
+  const setLine = (i, patch) => onChange({ ...draft, lines: draft.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) });
+  const rms = c.rms.filter((r) => !used.has(r.id)).sort(byName);
+  const subs = c.subs.filter((s) => !used.has(s.id) && s.id !== selfId && !(selfId && c.wouldLoop(selfId, s.id))).sort(byName);
+  const own = subs.filter((s) => c.isNewSub(s.id)), old = subs.filter((s) => !c.isNewSub(s.id));
+  const costText = (s) => { const x = c.sub(s.id); return s.name + (x.cost === null ? ' (missing data)' : ' (' + RS + money(x.cost) + '/kg)'); };
+  const add = () => {
+    if (!item || !(typed(qty) > 0)) return setWrong(true);
+    const it = type === 'sub' ? c.getSub(item) : c.getRm(item);
+    onChange({ ...draft, lines: [...draft.lines, { type, refId: item, refName: it.name, qty: String(typed(qty)) }], adding: { ...NOT_ADDED, type } });
+    setWrong(false);
+    if (pickRef.current) pickRef.current.focus();
+  };
+  return html`<div class="tbl"><table class="t low flat"><${RecipeHead} edit />
+    <tbody>${draft.lines.length === 0 && html`<tr><td colspan="6" class="empty">Nothing added yet. Choose an item below.</td></tr>`}
+    ${draft.lines.map((l, i) => { const r = preview.rows[i]; return html`<tr key=${l.refId + i}><th scope="row">${itemLink(r)}</th><td class="hide-s"><${Kind} type=${l.type} /></td>
+      <td class="r"><${Num} low style="width:5.5rem" aria-label=${'Quantity of ' + r.name + ' in kg'} value=${l.qty} wrong=${!(typed(l.qty) > 0)} onChange=${(v) => setLine(i, { qty: v })} /> kg</td>
+      <td class="r hide-s">${r.rate === null ? html`<${Chip} kind="bad">No rate<//>` : money(r.rate)}</td><td class="r">${money(r.cost)}</td>
+      <td class="r"><button type="button" class="x" aria-label=${'Remove ' + r.name} title="Remove" onClick=${() => onChange({ ...draft, lines: draft.lines.filter((_, k) => k !== i) })}>\u00d7</button></td></tr>`; })}</tbody></table></div>
+  <div class="addbar"><${Seg} label="What to add" value=${type} options=${[['rm', 'Ingredient'], ['sub', 'Sub-recipe']]} onChange=${(v) => setAdding({ type: v, item: '' })} />
+    <select ref=${pickRef} class=${'inp' + (wrong && !item ? ' wrong' : '')} aria-label=${type === 'sub' ? 'Sub-recipe to add' : 'Ingredient to add'} value=${item} onChange=${(e) => setAdding({ item: e.target.value })}>
+      <option value="">${type === 'sub' ? 'Choose a sub-recipe' : 'Choose an ingredient'}</option>
+      ${type === 'rm' ? rms.map((r) => html`<option key=${r.id} value=${r.id}>${r.name + ' (' + RS + price(num(r.currentRate)) + '/kg)'}</option>`)
+        : html`${own.length > 0 && html`<optgroup label="Made in this app">${own.map((s) => html`<option key=${s.id} value=${s.id}>${costText(s)}</option>`)}</optgroup>`}${old.length > 0 && html`<optgroup label="From the old app">${old.map((s) => html`<option key=${s.id} value=${s.id}>${costText(s)}</option>`)}</optgroup>`}`}
+    </select>
+    <${Num} style="width:5rem" placeholder="kg" aria-label="Quantity in kg" value=${qty} wrong=${(wrong || qty !== '') && !(typed(qty) > 0)} onChange=${(v) => setAdding({ qty: v })} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+    <button type="button" class=${'btn' + (item || qty ? ' pri' : '')} onClick=${add}>Add</button>${(item || qty) && html`<button type="button" class="link quiet small" onClick=${() => { setWrong(false); setAdding({ item: '', qty: '' }); }}>Clear</button>`}</div>
+  <${Totals} r=${preview}><label class="small">Output in kg<br /><${Num} low style="width:6.25rem;font-weight:600;margin-top:.1875rem" value=${draft.output} wrong=${!(typed(draft.output) > 0)} onChange=${(v) => onChange({ ...draft, output: v })} /></label><//>
+  ${preview.yieldPct > 100 && draft.lines.every((l) => typed(l.qty) > 0) && html`<div style="padding:0 1rem .875rem"><div class="note warn"><span>The output is more than the input. Please check the kg.</span></div></div>`}`;
+}
+const toLines = (bom) => list(bom).map((l) => ({ type: l.type === 'sub' ? 'sub' : 'rm', refId: l.refId, refName: l.refName || '', qty: show(l.qtyKg) }));
+const toBom = (c, lines) => lines.map((l) => ({ type: l.type, refId: l.refId, refName: ((l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)) || {}).name || l.refName, qtyKg: typed(l.qty) }));
+const previewOf = (c, draft, selfId, name) => c.preview(draft.lines.map((l) => ({ ...l, qtyKg: typed(l.qty) || 0 })), typed(draft.output) || 0, selfId, name);
+// Is the unsaved work the same as what is stored? That happens when a save went through but its answer got lost on the way.
+const sameRecipe = (draft, bom, output) => typed(draft.output) === num(output) && JSON.stringify(draft.lines.map((l) => [l.type, l.refId, typed(l.qty)])) === JSON.stringify(list(bom).map((l) => [l.type, l.refId, num(l.qtyKg)]));
+// What still stops a recipe from being saved, in words. '' = ready.
+function recipeProblem(c, draft, selfId) {
+  const w = draft.adding;
+  if (w && (w.item || w.qty)) return (w.item ? '\u201c' + ((w.type === 'sub' ? c.getSub(w.item) : c.getRm(w.item)) || {}).name + '\u201d is chosen but not added yet.' : 'You typed a quantity but did not add an item.') + ' Press Add, or Clear.';
+  if (!draft.lines.length) return 'Add at least one item.';
+  if (draft.lines.some((l) => !(typed(l.qty) > 0))) return 'Every item needs a quantity in kg.';
+  if (!(typed(draft.output) > 0)) return 'Type the output in kg.';
+  if (draft.lines.some((l) => !(l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)))) return 'One item was deleted. Remove it first.';
+  if (selfId && draft.lines.some((l) => l.type === 'sub' && c.wouldLoop(selfId, l.refId))) return 'A sub-recipe in this list already uses this one, so they would go round in a circle.';
+  return '';
+}
+
+/* =====================================================================
+   5. PAGES: All packs, and one pack
+   ===================================================================== */
+const GROUPS = [['none', 'None'], ['product', 'Product'], ['segment', 'Pack size'], ['type', 'Type']];
+const SORTS = [['low', 'Lowest profit first'], ['high', 'Highest profit first'], ['gap', 'Biggest gap from old app'], ['name', 'Name'], ['mrp', 'MRP']];
+
+function AllPacks({ c, mode, setMode }) {
+  const [q, setQ] = useKept('packs.q', ''), [only, setOnly] = useKept('packs.only', 'all'), [group, setGroup] = useKept('packs.group', 'none'), [sort, setSort] = useKept('packs.sort', 'low');
+  const all = useMemo(() => c.packs.map((v) => {
+    const x = c.pack(v.id, mode), p = c.getProduct(v.productId);
+    return { v, x, old: c.old(v.id, mode), p, name: packName(c, v), level: x.ok ? c.level(x.safePct) : 'missing' };
+  }), [c, mode]);
+  const missing = all.filter((r) => r.level === 'missing'), doubt = all.filter((r) => r.x.alerts.length);
+  const gstOpen = useMemo(() => c.rms.filter((r) => c.check(r) === 'gst' && c.reach(r.id).products.length).length, [c]);
+  const count = (l) => all.filter((r) => r.level === l).length;
+  const thin = tidy(num(c.set.thinBelow)) + '%';
+  const pills = [['all', 'All', all.length], ['bad', 'Loss', count('bad')], ['warn', 'Below ' + thin, count('warn')], ['ok', thin + ' and above', count('ok')], ['missing', 'Missing data', missing.length]];
+  if (doubt.length || only === 'doubt') pills.push(['doubt', 'To check', doubt.length]);
+
+  const gap = (r) => (r.x.ok && r.old ? r.old.pct - r.x.safePct : -Infinity);
+  const order = {
+    low: (a, b) => a.x.safePct - b.x.safePct, high: (a, b) => b.x.safePct - a.x.safePct, gap: (a, b) => gap(b) - gap(a), mrp: (a, b) => num(a.v.mrp) - num(b.v.mrp), name: () => 0,
+  }[sort];
+  const byProfit = sort === 'low' || sort === 'high' || sort === 'gap';
+  const rows = all.filter((r) => (only === 'all' || (only === 'doubt' ? r.x.alerts.length : r.level === only)) && has(r.name + ' ' + packDetail(r.v) + ' ' + ((r.p || {}).subVariety || ''), q))
+    .sort((a, b) => (byProfit && a.x.ok !== b.x.ok ? (a.x.ok ? -1 : 1) : (byProfit && !a.x.ok ? 0 : order(a, b)) || byName(a, b) || num(a.v.fillWeightG) - num(b.v.fillWeightG)));
+
+  const groups = [];
+  if (group === 'none') groups.push({ key: 'all', rows });
+  else {
+    const m = new Map();
+    for (const r of rows) {
+      const k = group === 'product' ? r.v.productId || '' : group === 'segment' ? segmentOf(r.v) : typeOf(r.p);
+      const title = group === 'product' ? (r.p || {}).name || r.v.productName || 'Unknown product' : group === 'segment' ? SEGMENTS[k] || k : TYPES[k] || k;
+      if (!m.has(k)) m.set(k, { key: k, title, rows: [] });
+      m.get(k).rows.push(r);
+    }
+    const rank = Object.keys(group === 'segment' ? SEGMENTS : TYPES);
+    groups.push(...[...m.values()].sort((a, b) => (group === 'product' ? byName({ name: a.title }, { name: b.title }) : rank.indexOf(a.key) - rank.indexOf(b.key))));
+  }
+
+  const line = (r) => html`<tr key=${r.v.id} class="go" onClick=${(e) => { if (!e.target.closest('a')) location.hash = '#/pack/' + r.v.id; }}>
+    <th scope="row"><a href=${'#/pack/' + r.v.id}>${r.name}</a> <span class="small">${packDetail(r.v)}</span>${r.x.alerts.length > 0 && html` <span class="chip warn" title=${r.x.alerts.map((a) => a.text).join('. ')}>Check</span>`}</th>
+    <td class="r hide-s">${money(r.x.cost)}</td><td class="r">${price(num(r.v.sellingPricePerUnit) - num(r.v.scheme))}</td>
+    ${r.x.ok ? html`<td class=${'r t-' + r.level} style="font-weight:600">${money(r.x.safe)}</td><td class="r"><${Pct} c=${c} v=${r.x.safePct} /></td><td class="r hide-s">${money(r.x.gain)}</td>`
+      : html`<td class="r" colspan="2"><span class="chip bad" title=${r.x.faults.map((f) => f.text).join('. ')}>${r.x.faults[0].text}${r.x.faults.length > 1 ? ' +' + (r.x.faults.length - 1) : ''}</span></td><td class="r mut hide-s">${DASH}</td>`}
+    <td class="r mut hide-s">${r.old ? pct(r.old.pct) : DASH}</td>
+    <td class="r mut hide-s">${r.x.ok ? (r.x.netGst < 0 ? money(-r.x.netGst) + ' left' : money(r.x.netGst)) : DASH}</td></tr>`;
+
+  return html`<${Top} title="All packs"><${Find} label="Search packs" value=${q} onChange=${setQ} /><${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><//>
+    ${missing.length === 1 && html`<div class="note bad"><span><strong>${missing[0].name}</strong>: ${missing[0].x.faults.map((f) => f.text).join('. ')}. Its profit is hidden.</span><a class="btn" href=${'#/pack/' + missing[0].v.id}>Open pack</a></div>`}
+    ${missing.length > 1 && html`<div class="note bad"><span><strong>${missing.length} packs have missing data</strong>, so their profit is hidden.</span>${only !== 'missing' && html`<button type="button" class="btn" onClick=${() => setOnly('missing')}>Show them</button>`}</div>`}
+    ${c.noOverheads && html`<div class="note warn"><span><strong>Overheads are ₹0 per kg in the old app.</strong> If that is not right, every profit here is too high.</span></div>`}
+    ${doubt.length > 0 && only !== 'doubt' && html`<div class="note warn"><span>${doubt.length === 1 ? html`<strong>${doubt[0].name}</strong>: ${doubt[0].x.alerts.map((a) => a.text).join('. ')}.` : html`<strong>${doubt.length} packs need a check.</strong> Their profit is shown, but it may be wrong.`}</span>${doubt.length === 1 ? html`<a class="btn" href=${'#/pack/' + doubt[0].v.id}>Open pack</a>` : html`<button type="button" class="btn" onClick=${() => setOnly('doubt')}>Show them</button>`}</div>`}
+    ${gstOpen > 0 && html`<div class="note warn"><span>${plural(gstOpen, 'ingredient in use has', 'ingredients in use have')} 0% GST that nobody has checked yet. The profit can change once they are checked.</span><button type="button" class="btn" onClick=${() => { kept['rm.only'] = true; location.hash = '#/ingredients'; }}>Check them</button></div>`}
+    <div class="row"><div class="pills">${pills.map(([k, t, n]) => html`<button type="button" key=${k} class="pill" aria-pressed=${String(only === k)} onClick=${() => setOnly(k)}>${t} <i>${n}</i></button>`)}</div>
+      <div class="grow"></div><${Pick} label="Group by" value=${group} options=${GROUPS} onChange=${setGroup} /><${Pick} label="Sort" value=${sort} options=${SORTS} onChange=${setSort} /></div>
+    <div class="card tbl"><table class="t"><thead><tr><th scope="col" class="first">Pack</th><th scope="col" class="r hide-s">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Safe profit ₹</th><th scope="col" class="r">Safe %</th><th scope="col" class="r hide-s">Actual gain ₹</th><th scope="col" class="r hide-s">Old app %</th><th scope="col" class="r hide-s">Net GST ₹</th></tr></thead>
+      ${groups.map((g) => html`<tbody key=${g.key}>${g.title && html`<tr class="grp"><th scope="colgroup" colspan="8">${g.title} · ${plural(g.rows.length, 'pack')}</th></tr>`}${g.rows.map(line)}</tbody>`)}
+      ${rows.length === 0 && html`<tbody><tr><td colspan="8" class="empty">${all.length ? 'No pack matches.' : 'There are no packs in the old app yet.'} ${all.length > 0 && html`<button type="button" class="link" onClick=${() => { setQ(''); setOnly('all'); }}>Show all packs</button>`}</td></tr></tbody>`}</table></div>
+    <p class="small mut"><strong>Safe profit</strong> is for setting prices. <strong>Actual gain</strong> is what you keep ${c.set.gst === 'cash' ? 'when GST is paid in cash' : 'while GST credit is piling up'}. Price is after scheme and includes GST. \u201cLeft\u201d means GST credit that this pack cannot use.</p>`;
+}
+
+/* ---------- one pack ---------- */
+const NONE_WORDS = { film: 'laminate', inner: 'inner bag', outer: 'outer bag' };
+
+function PackPage({ c, id, mode, setMode }) {
+  const v = c.getPack(id);
+  const [want, setWant] = useKept('pack.want', '8');
+  const [save, busy] = useSave();
+  const [printing, setPrinting] = useState(false);
+  if (!v) return html`<${Top} title="Pack not found" back="#/packs" /><p>This pack is no longer in the old app.</p>`;
+  const x = c.pack(id, mode), old = c.old(id, mode), p = c.getProduct(v.productId), pr = x.product, unit = unitOf(v), extra = c.getExtra(id) || {}, none = { ...x.none, film: x.noFilm }, mark = Costing.packMark(v);
+  const isBox = x.box, snack = p && p.category === 'snacks';
+  const mates = c.packs.filter((k) => k.productId === v.productId).sort((a, b) => num(a.mrp) - num(b.mrp) || num(a.fillWeightG) - num(b.fillWeightG));
+  const shortName = (k) => { const s = RS + tidy(num(k.mrp)), twin = mates.some((m) => m.id !== k.id && num(m.mrp) === num(k.mrp)); return num(k.fillWeightG) >= 200 ? s + ' \u00b7 ' + grams(k.fillWeightG) + ' \u00d7 ' + tidy(isBoxOf(k) ? num(k.carton.pouchesPerCarton) : num((k.primaryBag || {}).pouchesPerBag) * num((k.masterBag || {}).primaryBagsPerMaster)) : twin ? s + ' \u00b7 ' + packedAs(k) : s; };
+  const setExtra = (patch, done) => save([{ list: 'packExtras', id, patch: (now) => patch(now) }], done);
+  const setNone = (k, on) => setExtra((now) => { const n = { ...(now.none || {}) }; if (on) n[k] = mark; else delete n[k]; return { none: n }; }, on ? 'Saved. No ' + NONE_WORDS[k] + ' on this pack.' : 'Saved');
+  const undo = (k) => html` <button type="button" class="link quiet small" disabled=${busy} onClick=${() => setNone(k, false)}>Undo</button>`;
+
+  const m = typed(want), mOk = m === '' || (m >= 0 && m <= 1000), sell = x.costOk && mOk && m !== '' ? x.priceFor(m) : null, diff = sell === null ? null : sell - num(v.sellingPricePerUnit);
+  const kg = kgText(x.kg), pcs = tidy(x.pouches), miss = html`<${Chip} kind="bad">Missing<//>`;
+  const byPack = c.set.labour === 'pack';
+
+  return html`<${Top} title=${packName(c, v)} back="#/packs">
+      <${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} />${p && html`<button type="button" class="btn" onClick=${() => setPrinting(true)}>Print recipe</button>`}<//>
+    ${(mates.length > 1 || pr && pr.usingNew) && html`<div class="row">${mates.length > 1 && html`<div class="pills">${mates.map((k) => html`<a key=${k.id} class="pill" href=${'#/pack/' + k.id} aria-current=${k.id === id ? 'true' : undefined}>${shortName(k)}</a>`)}</div>`}${pr && pr.usingNew && html`<${Chip}>Uses this app's own recipe<//>`}</div>`}
+    ${x.faults.map((f) => html`<div class="note bad" key=${f.text}><span>${f.text}.${NONE_WORDS[f.ask] ? ' Enter it in the old app. If this pack really has none, confirm it here.' : f.ask === 'wage' ? ' Do that below, under Cost.' : ' Profit is hidden until this is corrected.'}</span>
+      ${f.ask && NONE_WORDS[f.ask] && html`<button type="button" class="btn" disabled=${busy} onClick=${() => setNone(f.ask, true)}>This pack has no ${isBox && f.ask === 'outer' ? 'carton cost' : NONE_WORDS[f.ask]}</button>`}
+      ${f.go && f.go !== '#/pack/' + id && html`<a class="btn" href=${f.go}>Open</a>`}</div>`)}
+    ${x.alerts.map((f) => html`<div class="note warn" key=${f.text}><span>${f.text}.${f.go === '#/pack/' + id ? '' : ' The profit below may be wrong.'}</span>${f.go !== '#/pack/' + id && html`<a class="btn" href=${f.go}>Open</a>`}</div>`)}
+    ${c.noOverheads && html`<div class="note warn"><span>Overheads are ₹0 per kg in the old app. If that is not right, the profit below is too high.</span></div>`}
+    <div class="grid3">
+      <section class="card pad"><h2>Cost of one ${unit} <span class="small mut" style="font-weight:400">${packDetail(v)}</span></h2>
+        <div style="margin-top:.375rem">
+          <${Line} label=${snack ? 'Snack' : 'Namkeen'} sub=${pr && pr.perKg !== null ? kg + ' \u00d7 ' + RS + money(pr.perKg) + (num(c.set.wasteProduct) > 0 ? ', with ' + tidy(num(c.set.wasteProduct)) + '% wastage' : '') : ''} value=${pr && pr.perKg !== null ? money(pr.perKg * x.kg) : miss} />
+          <${Line} label=${byPack ? 'Overheads and making labour' : 'Overheads'} sub=${x.works.perKg !== null ? kg + ' \u00d7 ' + RS + money(x.works.perKg) : ''} value=${x.works.perKg !== null ? money(x.works.perKg * x.kg) : miss} />
+          <${Line} label=${html`Laminate${x.film === 0 && none.film ? undo('film') : ''}`} sub=${x.film > 0 ? pcs + ' pouches \u00d7 ' + RS + money(x.film) : ''} value=${x.film > 0 ? money(x.film * x.pouches) : none.film ? 'None' : miss} />
+          ${isBox ? html`<${Line} label=${html`Carton${none.outer && !x.packing ? undo('outer') : ''}`} value=${x.packing > 0 ? money(x.packing) : none.outer ? 'None' : miss} />`
+            : html`${(num((v.primaryBag || {}).ratePerBag) > 0 || unit === 'bori') && html`<${Line} label=${html`Inner bags${none.inner && !num((v.primaryBag || {}).ratePerBag) ? undo('inner') : ''}`} sub=${num((v.primaryBag || {}).ratePerBag) > 0 ? tidy(x.innerBags) + ' \u00d7 ' + RS + money(num(v.primaryBag.ratePerBag)) : ''} value=${num((v.primaryBag || {}).ratePerBag) > 0 ? money(num(v.primaryBag.ratePerBag) * x.innerBags) : none.inner ? 'None' : miss} />`}
+              <${Line} label=${html`${unit === 'bori' ? 'Bori' : 'Outer bag'}${none.outer && !num((v.masterBag || {}).ratePerBag) ? undo('outer') : ''}`} value=${num((v.masterBag || {}).ratePerBag) > 0 ? money(num(v.masterBag.ratePerBag)) : none.outer ? 'None' : miss} />`}
+          ${x.toys > 0 && html`<${Line} label="Toys" value=${money(x.toys)} />`}
+          <${Line} label=${'Freight, ' + (mode === 'out' ? 'outstation' : 'local')} value=${money(x.freight)} />
+          ${byPack && html`<${WageLine} key=${id} id=${id} unit=${unit} extra=${extra} old=${!Costing.isBlank(extra.wage) && extra.wageFor !== mark} busy=${busy} onSave=${(w, after) => save([{ list: 'packExtras', id, patch: () => ({ wage: w, wageFor: mark }) }], 'Packing wage saved', after)} />`}
+          <${Line} cls="sum" label="Total cost" value=${x.costOk ? money(x.cost) : DASH} />
+        </div>
+        ${x.costOk && html`<p class="small mut num">${RS + money(x.cost / x.pouches)} per pouch · ${RS + money(x.cost / x.kg)} per kg</p>`}
+        ${x.notes.map((n) => html`<p class="small mut" key=${n} style="margin-top:.375rem">${n}</p>`)}
+      </section>
+      <section class="card pad"><h2>Price and profit</h2>
+        <div style="margin-top:.375rem"><${Line} label="Selling price with GST" value=${x.price > 0 ? money(x.price) : miss} />
+          ${x.scheme !== 0 && html`<${Line} label="Scheme" value=${MINUS + ' ' + money(x.scheme)} />`}
+          <${Line} label="GST inside it" value=${x.ok ? MINUS + ' ' + money(x.gstOut) : DASH} /><${Line} label="Total cost" value=${x.costOk ? MINUS + ' ' + money(x.cost) : DASH} />
+          <${Line} label="GST credit left over" sub=${x.ok && x.left > 0 ? 'Paid on purchases, but this pack cannot use it' + (num(c.set.refund) > 0 ? '. ' + tidy(num(c.set.refund)) + '% refund expected' : '') : ''} value=${x.ok ? (x.left > 0 ? MINUS + ' ' : '') + money(x.left * (1 - num(c.set.refund) / 100)) : DASH} /></div>
+        ${x.ok ? html`<div class=${'box ' + c.level(x.safePct)} style="margin-top:.875rem"><span style="font-weight:600">${x.safe < 0 ? 'Loss on the safe side' : 'Safe profit'}</span><span class="fig main num">${(x.safe < 0 ? MINUS : '') + RS + money(Math.abs(x.safe))} <small>${pct(x.safePct)}</small></span></div>
+          <div class="box" style="margin-top:.625rem"><span>Actual gain now<span class="small mut" style="display:block">${c.set.gst === 'cash' ? 'when GST is paid in cash' : 'while credit piles up'}</span></span><span class="fig num">${(x.gain < 0 ? MINUS : '') + RS + money(Math.abs(x.gain))} <small>${pct(x.gainPct)}</small></span></div>`
+          : html`<div class="box bad" style="margin-top:.875rem"><span style="font-weight:600">Profit is hidden because something is missing</span></div>`}
+      </section>
+      <div class="stack">
+        <section class="card pad"><h2>Set a price</h2>
+          <div class="row" style="margin-top:.75rem;align-items:flex-end;flex-wrap:nowrap"><label class="small mut">Desired profit %<br /><${Num} style="width:6.5rem;font-size:1.125rem;font-weight:600;margin-top:.375rem" value=${want} wrong=${!mOk} onChange=${setWant} /></label>
+            <div class="grow right"><div class="small mut">Price to charge, with GST</div><div class="big-n num" style="color:var(--pri)">${sell === null ? DASH : RS + money(sell)}</div></div></div>
+          ${diff !== null && x.price > 0 && html`<p class="small mut" style="margin-top:.5rem">${Math.abs(diff) < 0.005 ? 'The same as today\u2019s price.' : RS + money(Math.abs(diff)) + (diff > 0 ? ' more' : ' less') + ' than today\u2019s price.'}${x.scheme > 0 ? ' The scheme is covered.' : ''}</p>`}
+        </section>
+        <section class="card pad"><div class="row" style="justify-content:space-between"><h2>GST on this pack</h2><span class="small mut">For information</span></div>
+          <div style="margin-top:.25rem"><${Line} label="GST in selling price" value=${money(x.gstOut)} /><${Line} label="GST paid on purchases" value=${money(x.credit)} />
+          <${Line} cls="last" label=${html`<strong>${x.ok && x.netGst < 0 ? 'Credit left over' : 'Net GST on this pack'}</strong>`} value=${html`<strong>${x.ok ? money(Math.abs(x.netGst)) : DASH}</strong>`} /></div>
+          ${x.costOk && html`<details class="small mut"><summary style="cursor:pointer">What the purchase GST is made of</summary><div style="margin-top:.25rem">${[['Ingredients', 'product'], ['Laminate, 18%', 'film'], [isBox ? 'Carton, 5%' : 'Bags, 18%', 'packing'], ['Toys', 'toys'], ['Freight', 'freight']].filter(([, k]) => x.creditParts[k] > 0).map(([t, k]) => html`<${Line} key=${k} label=${t} value=${money(x.creditParts[k])} />`)}</div></details>`}
+          ${x.gstNotChecked.length > 0 && html`<p class="small t-warn" style="margin-top:.5rem">0% GST not checked yet for ${x.gstNotChecked.slice(0, 4).join(', ')}${x.gstNotChecked.length > 4 ? ' and ' + (x.gstNotChecked.length - 4) + ' more' : ''}. <button type="button" class="link quiet" style="color:inherit;text-decoration:underline" onClick=${() => { kept['rm.only'] = true; location.hash = '#/ingredients'; }}>Check them</button></p>`}
+        </section>
+        ${old && html`<p class="small mut" style="padding:0 .25rem">The old app shows ${RS + money(old.profit)} ${old.profit < 0 ? 'loss' : 'profit'} (${pct(old.pct)}) for this pack.</p>`}
+      </div>
+    </div>
+    ${pr && html`<section class="card"><div class="head"><h2>Recipe for ${kgText(pr.outKg)}</h2><span class="small mut">${RS + money(pr.cost)} per kg</span><div class="grow"></div><a class="btn low" href=${'#/products/' + p.id}>${pr.version ? 'Open recipe' : 'Open recipe or make a new version'}</a></div><${RecipeView} rows=${pr.rows} /></section>`}
+    ${printing && html`<${PrintBox} c=${c} items=${[{ kind: 'product', id: p.id }]} onClose=${() => setPrinting(false)} />`}`;
+}
+const isBoxOf = (k) => k.packingType === 'box' && !!k.carton;
+function WageLine({ id, unit, extra, old, busy, onSave }) { // old = the pack was changed after this wage was entered
+  const saved = show(extra.wage);
+  const [draft, setDraft] = useDraft('wage:' + id);
+  const w = draft ? draft.now : saved, setW = (v) => setDraft(v === saved ? null : { now: v });
+  const n = typed(w), bad = w !== '' && !(n >= 0);
+  return html`<div class="line" style="align-items:center"><span>Packing wage<span class="small mut">for one ${unit}</span></span><span class="row" style="gap:.5rem;flex-wrap:nowrap">${(w !== saved || old) && html`<button type="button" class="btn low" disabled=${busy || bad || w === ''} onClick=${() => onSave(n, () => setDraft(null))}>${w === saved ? 'Still right' : 'Save'}</button>`}<${Num} low style="width:5.5rem" aria-label=${'Packing wage for one ' + unit} value=${w} wrong=${bad || w === '' || (old && w === saved)} onChange=${setW} /></span></div>`;
+}
+
+/* =====================================================================
+   6. PAGES: Products, Sub-recipes, Ingredients
+   ===================================================================== */
+const small = () => window.innerWidth < 900;
+// On a phone the details are below the list, so choosing a row moves down to them.
+function useDetail(id) {
+  const ref = useRef(), first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; if (!id) return; } if (small() && id && ref.current) ref.current.scrollIntoView({ block: 'start' }); }, [id]);
+  return ref;
+}
+const rowGo = (href) => (e) => { if (!e.target.closest('a,button')) location.hash = href; };
+
+/* ---------- products ---------- */
+const recipeMark = (p) => Costing.recipeMark(p.batchOutputKg, p.bom); // to notice a later change in the old app
+function Products({ c, id, mode }) {
+  const [q, setQ] = useKept('products.q', ''), [type, setType] = useKept('products.type', 'all');
+  const [printing, setPrinting] = useState(null);
+  const all = useMemo(() => c.products.map((p) => {
+    const packs = c.packs.filter((v) => v.productId === p.id), pcts = packs.map((v) => c.pack(v.id, mode)).filter((x) => x.ok).map((x) => x.safePct);
+    return { p, r: c.product(p.id), packs, lo: pcts.length ? Math.min(...pcts) : null, hi: pcts.length ? Math.max(...pcts) : null, missing: packs.length - pcts.length };
+  }).sort((a, b) => byName(a.p, b.p)), [c, mode]);
+  const types = [['all', 'All types'], ...Object.entries(TYPES).filter(([k]) => all.some((r) => typeOf(r.p) === k))];
+  const rows = all.filter((r) => (type === 'all' || typeOf(r.p) === type) && has(r.p.name + ' ' + (r.p.subVariety || ''), q));
+  const pick = id && c.getProduct(id) ? id : !id && rows[0] ? rows[0].p.id : id;
+  const ref = useDetail(id);
+  return html`<${Top} title="Products"><${Find} label="Search products" value=${q} onChange=${setQ} /><${Pick} label="Type" value=${type} options=${types} onChange=${setType} />
+      <button type="button" class="btn" disabled=${!rows.length} onClick=${() => setPrinting(rows.map((r) => ({ kind: 'product', id: r.p.id })))}>Print ${rows.length === all.length ? 'all' : 'these ' + rows.length}</button><//>
+    <div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Product</th><th scope="col" class="r">Recipe ₹/kg</th><th scope="col" class="r hide-s">Packs</th><th scope="col" class="r">Safe %, ${mode === 'out' ? 'outstation' : 'local'}</th></tr></thead>
+      <tbody>${rows.map(({ p, r, packs, lo, hi, missing }) => html`<tr key=${p.id} class="go" aria-selected=${String(p.id === pick)} onClick=${rowGo('#/products/' + p.id)}><th scope="row"><a href=${'#/products/' + p.id}>${p.name}</a>${r.usingNew && html` <span class="small" style="display:block;color:var(--pri)">This app\u2019s recipe</span>`}</th>
+        <td class="r">${r.perKg === null ? html`<${Chip} kind="bad">Missing<//>` : money(r.cost)}</td><td class="r hide-s">${packs.length}</td>
+        <td class="r">${lo === null ? (missing ? html`<${Chip} kind="bad">Missing<//>` : DASH) : html`<span class=${'t-' + c.level(lo)} style="font-weight:600">${pct(lo)}</span>${hi.toFixed(1) !== lo.toFixed(1) && html`<span class="mut"> to ${pct(hi)}</span>`}${missing > 0 && html`<span class="small t-bad" style="display:block">${missing} missing</span>`}`}</td></tr>`)}
+      ${!rows.length && html`<tr><td colspan="4" class="empty">No product matches.</td></tr>`}</tbody></table></section>
+      <div class="stack stick" ref=${ref}>${pick && c.getProduct(pick) ? html`<${ProductDetail} key=${pick} c=${c} id=${pick} mode=${mode} onPrint=${() => setPrinting([{ kind: 'product', id: pick }])} />` : html`<div class="card empty">${pick ? 'This product is no longer in the old app.' : 'Choose a product.'}</div>`}</div></div>
+    ${printing && html`<${PrintBox} c=${c} items=${printing} onClose=${() => setPrinting(null)} />`}`;
+}
+function ProductDetail({ c, id, mode, onPrint }) {
+  const p = c.getProduct(id), ver = c.getVersion(id) || null, r = c.product(id);
+  const [draft, setDraft] = useDraft('recipe:' + id);
+  const [save, busy] = useSave();
+  const [ask, setAsk] = useState('');
+  const packs = c.packs.filter((v) => v.productId === id).sort((a, b) => num(a.mrp) - num(b.mrp) || num(a.fillWeightG) - num(b.fillWeightG));
+  // While the recipe is being changed, the packs below are worked out with what is typed, not with what is stored.
+  const trying = !!draft && !(ver && !ver.use), typedMark = trying ? JSON.stringify([draft.lines, draft.output]) : '';
+  const cp = useMemo(() => {
+    if (!trying) return c;
+    const data = Store.get().data, rec = { id, use: true, batchOutputKg: typed(draft.output) || 0, bom: draft.lines.map((l) => ({ ...l, qtyKg: typed(l.qty) || 0 })) };
+    return Costing.create({ ...data, newRecipes: [...data.newRecipes.filter((r) => r.id !== id), rec] });
+  }, [c, id, typedMark]);
+  const fromOld = () => ({ lines: toLines(p.bom), output: show(p.batchOutputKg), mark: recipeMark(p), rev: ver ? ver.rev : 0 });
+  // What is on screen is always the recipe that the costing uses (and that Print prints).
+  const parkedVer = !!ver && !ver.use;
+  const now = parkedVer ? null : draft || (ver && { lines: toLines(ver.bom), output: show(ver.batchOutputKg), mark: ver.mark, rev: ver.rev });
+  const pre = now && previewOf(c, now, null, p.name), oldCost = c.preview(p.bom, p.batchOutputKg, null, p.name);
+  const problem = now ? recipeProblem(c, now, null) : '';
+  const wentThrough = !busy && !!draft && !!ver && (ver.rev || 0) > (draft.rev || 0) && sameRecipe(draft, ver.bom, ver.batchOutputKg);
+  useEffect(() => { if (wentThrough) { setDraft(null); say('It was saved after all. Only the answer came late.'); } }, [wentThrough]);
+  const changedInOld = now && now.mark && now.mark !== recipeMark(p);
+  const doSave = () => save([{ list: 'newRecipes', id, rev: now.rev || 0, data: { productName: p.name, bom: toBom(c, now.lines), batchOutputKg: typed(now.output), mark: now.mark, use: ver ? !!ver.use : true } }], ver ? 'Recipe saved' : 'Saved. The costing now uses this recipe.', () => setDraft(null));
+  const setUse = (use) => save([{ list: 'newRecipes', id, rev: ver.rev, data: { use } }], use ? 'The costing now uses this app\u2019s recipe' : 'The costing now uses the old app\u2019s recipe', () => draft && setDraft({ ...draft, rev: ver.rev + 1 }));
+
+  return html`<fieldset class="lock" disabled=${busy}><section class="card"><div class="head"><h2 class="big">${p.name}</h2>${now && draft && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div>
+      <button type="button" class="btn low" disabled=${!!(now && draft)} title=${now && draft ? 'Save first' : undefined} onClick=${onPrint}>Print recipe</button>
+      ${parkedVer ? null : now ? html`${draft && html`<button type="button" class="btn low" onClick=${() => setAsk('discard')}>Discard</button>`}<button type="button" class="btn pri low" disabled=${busy || !draft || !!problem} onClick=${doSave}>${busy ? 'Saving\u2026' : 'Save'}</button>` : html`<button type="button" class="btn pri low" onClick=${() => setDraft(fromOld())}>Make a new version</button>`}</div>
+    ${ver && html`<div class="row" style="padding:0 1rem .75rem"><span class="small mut">Recipe used for costing</span><${Seg} label="Recipe used for costing" value=${ver.use ? 'new' : 'old'} options=${[['old', 'Old app'], ['new', 'This app']]} disabled=${busy} onChange=${(v) => setUse(v === 'new')} /><div class="grow"></div><button type="button" class="link quiet small" onClick=${() => setAsk('delete')}>Delete this app\u2019s version</button></div>`}
+    ${parkedVer && html`<p class="small mut" style="padding:0 1rem .75rem">This is the old app\u2019s recipe. This app\u2019s version is kept${draft ? ', with your unsaved changes' : ''}. Choose \u201cThis app\u201d to see or change it.</p>`}
+    ${changedInOld && html`<div style="padding:0 1rem .75rem"><div class="note warn"><span>The recipe was changed in the old app after this version was made.</span><button type="button" class="btn" onClick=${() => setDraft({ ...now, mark: recipeMark(p) })}>Keep mine</button><button type="button" class="btn" onClick=${() => setAsk('restart')}>Start from the old one</button></div></div>`}
+    ${now ? html`<${RecipeEdit} c=${c} draft=${now} onChange=${(d) => setDraft({ ...now, ...d })} preview=${pre} />
+        ${draft && problem && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}
+        <details style="padding:0 1rem .875rem"><summary class="small mut" style="cursor:pointer">Old app\u2019s recipe: ${oldCost.cost === null ? 'missing data' : RS + money(oldCost.cost) + ' per kg'}</summary><div style="margin-top:.5rem"><${RecipeView} rows=${oldCost.rows} /></div></details>`
+      : html`<${RecipeView} rows=${r.rows} /><${Totals} r=${r} />`}
+    ${p.notes && html`<p class="small mut" style="padding:0 1rem .875rem;white-space:pre-wrap">Note: ${p.notes}</p>`}</section></fieldset>
+    ${(now ? pre.faults.filter((f) => f.go) : r.faults).length > 0 && html`<${Faults} items=${(now ? pre.faults.filter((f) => f.go) : r.faults).map((f) => ({ ...f, go: f.go === '#/products/' + id ? '' : f.go }))} />`}
+    <section class="card tbl"><table class="t low flat"><thead><tr><th scope="col">Packs, ${mode === 'out' ? 'outstation' : 'local'}${trying ? html` <${Chip} kind="warn">with your unsaved recipe<//>` : ''}</th><th scope="col" class="r">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Safe %</th></tr></thead><tbody>
+      ${packs.map((v) => { const x = cp.pack(v.id, mode); return html`<tr key=${v.id} class="go" onClick=${rowGo('#/pack/' + v.id)}><th scope="row"><a href=${'#/pack/' + v.id}>${RS + tidy(num(v.mrp))}</a> <span class="small">${packDetail(v)}</span></th><td class="r">${money(x.cost)}</td><td class="r">${price(num(v.sellingPricePerUnit) - num(v.scheme))}</td><td class="r">${x.ok ? html`<${Pct} c=${c} v=${x.safePct} />` : html`<${Chip} kind="bad">Missing<//>`}</td></tr>`; })}
+      ${!packs.length && html`<tr><td colspan="4" class="empty">No packs yet. Add them in the old app.</td></tr>`}</tbody></table></section>
+    ${ask === 'discard' && html`<${Ask} title="Discard your changes?" text="The changes you typed for this recipe will be lost." yes="Discard" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(null); }} />`}
+    ${ask === 'restart' && html`<${Ask} title="Start from the old recipe?" text="This version will be replaced on screen by the old app\u2019s recipe. It is saved only when you press Save." yes="Start again" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(fromOld()); }} />`}
+    ${ask === 'delete' && html`<${Ask} title="Delete this version?" text=${'The costing of ' + p.name + ' will use the old app\u2019s recipe. The old recipe is not touched.'} yes="Delete" onNo=${() => setAsk('')} onYes=${async () => { setAsk(''); await save([{ list: 'newRecipes', id, rev: ver.rev, remove: true }], 'Version deleted', () => setDraft(null)); }} />`}`;
+}
+
+/* ---------- sub-recipes ---------- */
+const PROCESSES = [['frying', 'Frying'], ['extrusion', 'Extrusion'], ['blending', 'Blending or masala mix'], ['roasting', 'Roasting']];
+function SubRecipes({ c, id }) {
+  const [q, setQ] = useKept('subs.q', '');
+  const [printing, setPrinting] = useState(null);
+  const [fresh, setFresh] = useDraft('sub:new');
+  const all = useMemo(() => c.subs.map((s) => ({ s, x: c.sub(s.id), own: c.isNewSub(s.id), used: c.reach(s.id).products.length })).sort((a, b) => byName(a.s, b.s)), [c]);
+  const rows = all.filter((r) => has(r.s.name, q));
+  const pick = id === 'new' || (id && c.getSub(id)) ? id : !id && rows[0] ? rows[0].s.id : id;
+  const ref = useDetail(id);
+  const startNew = () => { if (!fresh) setFresh({ name: '', type: 'blending', lines: [], output: '', rev: 0 }); location.hash = '#/subrecipes/new'; };
+  return html`<${Top} title="Sub-recipes"><${Find} label="Search sub-recipes" value=${q} onChange=${setQ} />
+      <button type="button" class="btn" disabled=${!rows.length} onClick=${() => setPrinting(rows.map((r) => ({ kind: 'sub', id: r.s.id })))}>Print ${rows.length === all.length ? 'all' : 'these ' + rows.length}</button><button type="button" class="btn pri" onClick=${startNew}>New sub-recipe</button><//>
+    <div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Sub-recipe</th><th scope="col" class="r">₹/kg</th><th scope="col">Made in</th><th scope="col" class="r" title="Products that use it, directly or through another sub-recipe">Used in</th></tr></thead><tbody>
+      ${fresh && html`<tr class="go" aria-selected=${String(pick === 'new')} onClick=${rowGo('#/subrecipes/new')}><th scope="row"><a href="#/subrecipes/new">${fresh.name.trim() || 'New sub-recipe'}</a></th><td class="r">${DASH}</td><td><${Chip} kind="warn">Not saved<//></td><td class="r">${DASH}</td></tr>`}
+      ${rows.map(({ s, x, own, used }) => html`<tr key=${s.id} class="go" aria-selected=${String(s.id === pick)} onClick=${rowGo('#/subrecipes/' + s.id)}><th scope="row"><a href=${'#/subrecipes/' + s.id}>${s.name}</a></th><td class="r">${x.cost === null ? html`<${Chip} kind="bad">Missing<//>` : money(x.cost)}</td><td>${drafts.has('sub:' + s.id) ? html`<${Chip} kind="warn">Not saved<//>` : own ? html`<span class="num" style="color:var(--pri);font-weight:600">This app</span>` : html`<span class="num mut">Old app</span>`}</td><td class="r">${used}</td></tr>`)}
+      ${!rows.length && html`<tr><td colspan="4" class="empty">No sub-recipe matches.</td></tr>`}</tbody></table></section>
+      <div class="stack stick" ref=${ref}>${pick === 'new' ? html`<${SubEdit} key="new" c=${c} id="new" onPrint=${setPrinting} />` : pick && c.getSub(pick) ? (c.isNewSub(pick) ? html`<${SubEdit} key=${pick} c=${c} id=${pick} onPrint=${setPrinting} />` : html`<${SubView} key=${pick} c=${c} id=${pick} onPrint=${setPrinting} />`) : html`<div class="card empty">${pick ? 'This sub-recipe is no longer there.' : 'Choose a sub-recipe, or make a new one.'}</div>`}</div></div>
+    ${printing && html`<${PrintBox} c=${c} items=${printing} onClose=${() => setPrinting(null)} />`}`;
+}
+const UsedIn = ({ c, id }) => {
+  const u = c.reach(id);
+  return html`<section class="card pad"><h2>Where it is used</h2>${!u.subs.length && !u.products.length ? html`<p class="mut" style="margin-top:.5rem">Not used in any recipe.</p>` : html`
+    ${u.subs.length > 0 && html`<div style="margin-top:.5rem"><span class="small mut">Sub-recipes</span><div class="pills" style="margin-top:.25rem">${u.subs.sort(byName).map((s) => html`<a class="pill" key=${s.id} href=${'#/subrecipes/' + s.id}>${s.name}</a>`)}</div></div>`}
+    ${u.products.length > 0 && html`<div style="margin-top:.625rem"><span class="small mut">Products</span><div class="pills" style="margin-top:.25rem">${u.products.sort(byName).map((s) => html`<a class="pill" key=${s.id} href=${'#/products/' + s.id}>${s.name}</a>`)}</div></div>`}`}</section>`;
+};
+function SubView({ c, id, onPrint }) { // a sub-recipe of the old app: to look at, print or copy
+  const s = c.getSub(id), x = c.sub(id);
+  const [fresh, setFresh] = useDraft('sub:new');
+  const [ask, setAsk] = useState(false);
+  const copy = () => { setFresh({ name: s.name + ' (new)', type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg), rev: 0, copyOf: id, mark: Costing.recipeMark(s.outputKg, s.bom) }); location.hash = '#/subrecipes/new'; };
+  return html`<section class="card"><div class="head"><h2 class="big">${s.name}</h2><span class="small mut">Old app, view only</span><div class="grow"></div><button type="button" class="btn low" onClick=${() => onPrint([{ kind: 'sub', id }])}>Print</button><button type="button" class="btn pri low" onClick=${() => (fresh && fresh.lines.length ? setAsk(true) : copy())}>Make a copy to change</button></div>
+      <${RecipeView} rows=${x.rows} /><${Totals} r=${x} /></section><${Faults} items=${x.faults.map((f) => ({ ...f, go: f.go === '#/subrecipes/' + id ? '' : f.go }))} /><${UsedIn} c=${c} id=${id} />
+    ${ask && html`<${Ask} title="Replace the unsaved one?" text=${'\u201c' + (fresh.name.trim() || 'New sub-recipe') + '\u201d is not saved yet. Making this copy will replace it.'} yes="Replace" onNo=${() => setAsk(false)} onYes=${() => { setAsk(false); copy(); }} />`}`;
+}
+function SubEdit({ c, id, onPrint }) { // a sub-recipe of this app: change, save, print, delete
+  const isNew = id === 'new', s = isNew ? null : c.getSub(id);
+  const [draft, setDraft] = useDraft('sub:' + id);
+  const [save, busy] = useSave();
+  const [ask, setAsk] = useState('');
+  const d = draft || (s ? { name: s.name, type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg), rev: s.rev || 0, copyOf: s.copyOf || null, mark: s.mark || null } : { name: '', type: 'blending', lines: [], output: '', rev: 0 });
+  const change = (patch) => setDraft({ ...d, ...patch });
+  const selfId = isNew ? null : id, pre = previewOf(c, d, selfId, d.name.trim() || 'This recipe');
+  const twin = c.subs.find((o) => o.id !== id && o.name.trim().toLowerCase() === d.name.trim().toLowerCase());
+  const problem = !d.name.trim() ? 'Type a name.' : twin ? 'The name \u201c' + twin.name + '\u201d is already used' + (c.isNewSub(twin.id) ? '' : ' in the old app') + '. Choose another name.' : recipeProblem(c, d, selfId);
+  const stored = isNew ? (twin && c.isNewSub(twin.id) ? twin : null) : s;
+  const wentThrough = !busy && !!draft && !!stored && (stored.rev || 0) > (draft.rev || 0) && stored.name === d.name.trim() && stored.type === d.type && sameRecipe(d, stored.bom, stored.outputKg);
+  useEffect(() => { if (wentThrough) { setDraft(null); say('It was saved after all. Only the answer came late.'); if (isNew) location.replace('#/subrecipes/' + stored.id); } }, [wentThrough]);
+  const doSave = async () => {
+    const to = isNew ? Store.newId('newSubs') : id;
+    const data = { name: d.name.trim(), type: d.type, bom: toBom(c, d.lines), inputKg: pre.inKg, outputKg: typed(d.output), yieldPct: Number(pre.yieldPct.toFixed(1)), copyOf: d.copyOf || null, mark: d.mark || null };
+    if (await save([{ list: 'newSubs', id: to, rev: d.rev, data }], 'Sub-recipe saved', () => setDraft(null)) && isNew) location.replace('#/subrecipes/' + to);
+  };
+  const nested = d.lines.some((l) => l.type === 'sub'), named = isNew ? [] : c.namedIn(id);
+  const source = d.copyOf ? c.getSub(d.copyOf) : null, sourceMark = source ? Costing.recipeMark(source.outputKg, source.bom) : '', sourceChanged = !!source && !!d.mark && d.mark !== sourceMark;
+  return html`<fieldset class="lock" disabled=${busy}><section class="card"><div class="head"><input class="inp" style="flex:1 1 12rem;font-size:1.0625rem;font-weight:600" aria-label="Name of the sub-recipe" placeholder="Name of the sub-recipe" value=${d.name} onInput=${(e) => change({ name: e.target.value })} />
+        <${Pick} label="Process" value=${d.type} options=${PROCESSES} onChange=${(v) => change({ type: v })} /></div>
+      <div class="head" style="padding-top:0">${nested && html`<${Chip}>Uses another sub-recipe<//>`}${draft && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div>
+        ${!isNew && !draft && html`<button type="button" class="btn low" onClick=${() => onPrint([{ kind: 'sub', id }])}>Print</button>`}
+        ${draft && html`<button type="button" class="btn low" onClick=${() => setAsk('discard')}>Discard</button>`}
+        ${!isNew && html`<button type="button" class="btn low" onClick=${() => setAsk('delete')}>Delete</button>`}
+        <button type="button" class="btn pri low" disabled=${busy || !draft || !!problem} onClick=${doSave}>${busy ? 'Saving\u2026' : 'Save'}</button></div>
+      ${sourceChanged && html`<div style="padding:0 1rem .75rem"><div class="note warn"><span>This is a copy of \u201c${source.name}\u201d, which was changed in the old app later.</span><button type="button" class="btn" onClick=${() => change({ mark: sourceMark })}>Keep mine</button><button type="button" class="btn" onClick=${() => setAsk('restart')}>Copy it again</button></div></div>`}
+      <${RecipeEdit} c=${c} draft=${d} selfId=${selfId} onChange=${(n) => setDraft({ ...d, ...n })} preview=${pre} />
+      ${draft && problem && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section></fieldset>
+    ${d.lines.length > 0 && html`<${Faults} items=${pre.faults.filter((f) => f.go)} />`}
+    ${!isNew && html`<${UsedIn} c=${c} id=${id} />`}
+    ${ask === 'discard' && html`<${Ask} title="Discard your changes?" text="What you typed here will be lost." yes="Discard" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(null); if (isNew) location.hash = '#/subrecipes'; }} />`}
+    ${ask === 'restart' && source && html`<${Ask} title="Copy it again?" text=${'The list on screen will be replaced by \u201c' + source.name + '\u201d as it is now in the old app. It is saved only when you press Save.'} yes="Copy again" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); change({ lines: toLines(source.bom), output: show(source.outputKg), mark: sourceMark }); }} />`}
+    ${ask === 'delete' && (named.length ? html`<${Pop} title="It is still in use" onClose=${() => setAsk('')}><p>Remove it from these recipes first: ${named.join(', ')}.</p><div class="row"><div class="grow"></div><button type="button" class="btn pri" onClick=${() => setAsk('')}>OK</button></div><//>`
+      : html`<${Ask} title="Delete this sub-recipe?" text=${'\u201c' + s.name + '\u201d will be deleted for good.'} yes="Delete" onNo=${() => setAsk('')} onYes=${async () => { setAsk(''); if (await save([{ list: 'newSubs', id, rev: s.rev || 0, remove: true }], 'Sub-recipe deleted', () => setDraft(null))) location.hash = '#/subrecipes'; }} />`)}`;
+}
+
+/* ---------- ingredients ---------- */
+function Ingredients({ c, id }) {
+  const [q, setQ] = useKept('rm.q', ''), [only, setOnly] = useKept('rm.only', false);
+  const [save, busy] = useSave();
+  const lastChange = (r) => list(r.rateHistory).reduce((m, h) => (h.date && String(h.date) > m ? String(h.date) : m), '');
+  const all = useMemo(() => c.rms.map((r) => ({ r, todo: c.check(r), used: c.reach(r.id).products.length, when: lastChange(r) })).sort((a, b) => byName(a.r, b.r)), [c]);
+  const todo = all.filter((x) => x.todo).length;
+  const rows = all.filter((x) => (!only || x.todo) && has(x.r.name, q));
+  const pick = id && c.getRm(id) ? id : !id && rows[0] ? rows[0].r.id : id;
+  const ref = useDetail(id);
+  const confirm = (field, rid, on, done) => save([{ list: 'settings', id: 'main', patch: (now) => { const m = { ...(now[field] || {}) }; if (on) m[rid] = true; else delete m[rid]; return { [field]: m }; } }], done);
+  const r = pick ? c.getRm(pick) : null, state = r && c.check(r), hist = r ? list(r.rateHistory).sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
+  return html`<${Top} title="Ingredients"><${Find} label="Search ingredients" value=${q} onChange=${setQ} /><button type="button" class="pill" style="height:2.5rem;border-radius:.5rem" aria-pressed=${String(only)} onClick=${() => setOnly(!only)}>Only items to check <i>${todo}</i></button><//>
+    <div class="split wide-left"><section class="card tbl"><table class="t low"><thead><tr><th scope="col">Ingredient</th><th scope="col" class="r">Rate ₹/kg</th><th scope="col" class="r">GST</th><th scope="col" class="r hide-s">Rate changed</th><th scope="col" class="r" title="Products that use it, directly or through a sub-recipe">Used in</th></tr></thead><tbody>
+      ${rows.map(({ r: i, todo: t, used, when }) => html`<tr key=${i.id} class="go" aria-selected=${String(i.id === pick)} onClick=${rowGo('#/ingredients/' + i.id)}><th scope="row"><a href=${'#/ingredients/' + i.id}>${i.name}</a></th>
+        <td class="r">${t === 'rate' ? html`<${Chip} kind="bad">No rate<//>` : money(num(i.currentRate))}</td>
+        <td class="r">${t === 'gst' ? html`${only && html`<button type="button" class="link small" style="margin-right:.625rem" disabled=${busy} onClick=${() => confirm('zeroGstOk', i.id, true, i.name + ': 0% confirmed')}>0% is right</button>`}<${Chip} kind="warn">0% · check<//>` : tidy(num(i.taxPct)) + '%'}</td>
+        <td class="r mut hide-s">${when ? dateText(when) : DASH}</td><td class="r">${used}</td></tr>`)}
+      ${!rows.length && html`<tr><td colspan="5" class="empty">${only && !q ? 'Nothing left to check.' : 'No ingredient matches.'}</td></tr>`}</tbody></table></section>
+      <div class="stack stick" ref=${ref}>${!r ? html`<div class="card empty">${pick ? 'This ingredient is no longer in the old app.' : 'Choose an ingredient.'}</div>` : html`
+        <section class="card pad"><h2 class="big">${r.name}</h2><div class="row" style="gap:1.75rem;margin-top:.625rem"><div><span class="small mut">Rate without GST</span><div class="big-n num">${num(r.currentRate) > 0 ? RS + price(num(r.currentRate)) : c.set.zeroRateOk[r.id] ? 'Free' : 'No rate'}</div></div><div><span class="small mut">GST</span><div class="big-n num">${tidy(num(r.taxPct))}%</div></div></div>
+          ${state === 'rate' && html`<div class="note bad" style="margin-top:.75rem"><span>Every pack that uses this has its profit hidden. Enter the rate in the old app.</span><button type="button" class="btn" disabled=${busy} onClick=${() => confirm('zeroRateOk', r.id, true, r.name + ' is marked as free')}>It really costs nothing</button></div>`}
+          ${state === 'gst' && html`<div class="note warn" style="margin-top:.75rem"><span>Does your purchase bill show GST on this? If yes, correct it in the old app. If not, confirm it here.</span><button type="button" class="btn" disabled=${busy} onClick=${() => confirm('zeroGstOk', r.id, true, r.name + ': 0% confirmed')}>Yes, it is really 0%</button></div>`}
+          ${!(num(r.taxPct) > 0) && c.set.zeroGstOk[r.id] && html`<p class="small mut" style="margin-top:.75rem">0% GST confirmed. <button type="button" class="link quiet" disabled=${busy} onClick=${() => confirm('zeroGstOk', r.id, false, 'Marked to check again')}>Check again</button></p>`}
+          ${!(num(r.currentRate) > 0) && c.set.zeroRateOk[r.id] && html`<p class="small mut" style="margin-top:.75rem">Marked as free. <button type="button" class="link quiet" disabled=${busy} onClick=${() => confirm('zeroRateOk', r.id, false, 'Marked as missing again')}>Undo</button></p>`}</section>
+        <section class="card pad"><h2>Rate history</h2><div style="margin-top:.25rem">${hist.length ? hist.slice(0, 12).map((h, i) => html`<${Line} key=${i} label=${dateText(h.date)} value=${money(num(h.rate))} />`) : html`<p class="mut" style="margin-top:.25rem">No earlier rates.</p>`}</div></section>
+        <${UsedIn} c=${c} id=${r.id} />`}</div></div>`;
+}
+
+/* =====================================================================
+   7. PAGES: What-if and Settings
+   ===================================================================== */
+function signed(s) { // like typed(), but a minus is allowed
+  const t = String(s === null || s === undefined ? '' : s).trim().replace(MINUS, '-');
+  if (t === '-') return NaN;
+  const n = typed(t.replace(/^[-+]/, ''));
+  return n === '' ? '' : t.startsWith('-') ? -n : n;
+}
+function WhatIf({ c, input, mode, setMode }) {
+  const [rates, setRates] = useKept('what.rates', []), [scheme, setScheme] = useKept('what.scheme', ''), [freight, setFreight] = useKept('what.freight', ''), [every, setEvery] = useKept('what.every', false);
+  const sN = signed(scheme), fN = signed(freight);
+  const good = {};
+  rates.forEach((r) => { const n = typed(r.to); if (n > 0) good[r.id] = n; });
+  const mark = JSON.stringify([good, sN || 0, fN || 0]);
+  const c2 = useMemo(() => Costing.create({ ...input, whatIf: { rates: good, scheme: sN || 0, freight: fN || 0 } }), [input, mark]);
+  const rows = useMemo(() => c.packs.map((v) => { const a = c.pack(v.id, mode), b = c2.pack(v.id, mode); return { v, a, b, name: packName(c, v), diff: a.ok && b.ok ? b.safe - a.safe : null }; }), [c, c2, mode]);
+  const moved = rows.filter((r) => r.diff !== null && Math.abs(r.diff) >= 0.005), hidden = rows.filter((r) => r.diff === null).length;
+  const shown = (every ? rows.filter((r) => r.diff !== null) : moved).sort((a, b) => a.diff - b.diff || byName(a, b));
+  const toLoss = moved.filter((r) => c.level(r.a.safePct) !== 'bad' && c.level(r.b.safePct) === 'bad').length;
+  const any = rates.length || scheme || freight, left = c.rms.filter((r) => !rates.some((x) => x.id === r.id)).sort(byName);
+  return html`<${Top} title="What-if"><${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><button type="button" class="btn" disabled=${!any} onClick=${() => { setRates([]); setScheme(''); setFreight(''); }}>Clear all</button><//>
+    <div class="split ctl"><div class="stack stick">
+      <section class="card pad"><h2>If these rates change</h2><div style="margin-top:.375rem">
+        ${rates.map((x, i) => { const r = c.getRm(x.id); if (!r) return null; const n = typed(x.to), was = num(r.currentRate), ch = n > 0 && was > 0 ? ((n - was) / was) * 100 : null; return html`<div class="line" key=${x.id} style="align-items:center"><span>${r.name}<span class="small mut num">now ${RS + price(was)}${ch !== null && Math.abs(ch) >= 0.05 ? ', ' + (ch > 0 ? '+' : MINUS) + Math.abs(ch).toFixed(1) + '%' : ''}</span></span>
+          <span class="row" style="gap:.25rem;flex-wrap:nowrap"><${Num} low style="width:5.5rem" aria-label=${'New rate of ' + r.name} placeholder="₹/kg" value=${x.to} wrong=${x.to !== '' && !(n > 0)} onChange=${(to) => setRates(rates.map((y, k) => (k === i ? { ...y, to } : y)))} /><button type="button" class="x" aria-label=${'Remove ' + r.name} onClick=${() => setRates(rates.filter((_, k) => k !== i))}>\u00d7</button></span></div>`; })}
+        <select class="inp" style="width:100%;margin-top:.625rem" aria-label="Add an ingredient" value="" onChange=${(e) => { if (e.target.value) setRates([...rates, { id: e.target.value, to: '' }]); e.target.value = ''; }}><option value="">Add an ingredient</option>${left.map((r) => html`<option key=${r.id} value=${r.id}>${r.name + ' (' + RS + price(num(r.currentRate)) + ')'}</option>`)}</select></div></section>
+      <section class="card pad"><h2>For every bori, bag and box</h2><div>
+        <label class="field"><span>Extra scheme</span><span class="unit"><${Num} value=${scheme} wrong=${Number.isNaN(sN)} onChange=${setScheme} /><span>₹</span></span></label>
+        <label class="field"><span>Extra freight</span><span class="unit"><${Num} value=${freight} wrong=${Number.isNaN(fN)} onChange=${setFreight} /><span>₹</span></span></label></div><p class="small mut">Put a minus sign for less. Nothing on this page is saved.</p></section></div>
+      <div class="stack"><div class="row" style="min-height:2.125rem">${any ? html`<strong>${moved.length ? plural(moved.length, 'pack changes', 'packs change') : 'No pack changes'}</strong>${toLoss > 0 && html`<${Chip} kind="bad">${plural(toLoss, 'goes', 'go')} into loss<//>`}` : html`<span class="mut">Change a rate, the scheme or the freight to see the effect on every pack.</span>`}<div class="grow"></div>
+          <button type="button" class="pill" aria-pressed=${String(every)} onClick=${() => setEvery(!every)}>Show every pack</button></div>
+        <section class="card tbl"><table class="t"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">Safe % now</th><th scope="col" class="r">Then</th><th scope="col" class="r">Change ₹</th><th scope="col" class="r hide-s">Price now ₹</th><th scope="col" class="r" title="The price that keeps the same safe % as now">Price to keep % ₹</th></tr></thead><tbody>
+          ${shown.map((r) => html`<tr key=${r.v.id} class="go" onClick=${rowGo('#/pack/' + r.v.id)}><th scope="row"><a href=${'#/pack/' + r.v.id}>${r.name}</a> <span class="small">${packDetail(r.v)}</span></th><td class="r"><${Pct} c=${c} v=${r.a.safePct} /></td><td class="r"><${Pct} c=${c} v=${r.b.safePct} /></td><td class=${'r' + (r.diff < 0 ? ' t-bad' : r.diff > 0 ? ' t-ok' : '')} style="font-weight:600">${r.diff > 0 ? '+' : ''}${money(r.diff)}</td><td class="r mut hide-s">${price(r.a.price)}</td><td class="r">${money(r.b.priceFor(r.a.safePct))}</td></tr>`)}
+          ${!shown.length && html`<tr><td colspan="6" class="empty">${any ? 'None of the packs use what you changed.' : 'Nothing changed yet.'}</td></tr>`}</tbody></table></section>
+        ${hidden > 0 && html`<p class="small mut">${plural(hidden, 'pack is', 'packs are')} left out because of missing data.</p>`}</div></div>`;
+}
+
+/* ---------- settings ---------- */
+const FIELDS = ['labour', 'karigar', 'snackWage', 'wasteProduct', 'wasteFilm', 'gst', 'refund', 'toyGst', 'freightGstLocal', 'freightGstOut', 'lossBelow', 'thinBelow'];
+const WORDS = ['labour', 'gst']; // these two are choices, the rest are numbers
+const RULE = { karigar: [0, 1e5], snackWage: [0, 1e5], wasteProduct: [0, 50], wasteFilm: [0, 50], refund: [0, 100], toyGst: [0, 40], freightGstLocal: [0, 40], freightGstOut: [0, 40], lossBelow: [0, 100], thinBelow: [0, 100] };
+function SettingsPage({ c, st }) {
+  const [draft, setDraft] = useDraft('settings');
+  const [save, busy] = useSave();
+  const [theme, pickTheme] = useState(getTheme());
+  const saved = Object.fromEntries(FIELDS.map((k) => [k, show(c.set[k])]));
+  const d = draft || { base: saved, now: saved, wages: {} };
+  const changed = FIELDS.filter((k) => d.now[k] !== d.base[k]);
+  const put = (now, wages) => { const next = { base: d.base, now, wages }; setDraft(FIELDS.some((k) => now[k] !== d.base[k]) || Object.keys(wages).length ? next : null); };
+  const set = (k) => (v) => put({ ...d.now, [k]: v }, d.wages);
+  const wrong = (k) => {
+    if (WORDS.includes(k)) return false;
+    const n = typed(d.now[k]), byPack = d.now.labour === 'pack';
+    if ((k === 'karigar' || k === 'snackWage') && !byPack) return false;
+    if (n === '') return ['karigar', 'snackWage', 'thinBelow', 'lossBelow'].includes(k);
+    return !(n >= RULE[k][0] && n <= RULE[k][1]);
+  };
+  const order = typed(d.now.thinBelow) < typed(d.now.lossBelow);
+  const wageOf = (v) => (v.id in d.wages ? d.wages[v.id].now : show((c.getExtra(v.id) || {}).wage));
+  // The pack was changed in the old app after its wage was entered, so the wage has to be looked at again.
+  const oldWage = (v) => { const x = c.getExtra(v.id) || {}; return !(v.id in d.wages) && !Costing.isBlank(x.wage) && x.wageFor !== Costing.packMark(v); };
+  const setWage = (v, s) => { const was = show((c.getExtra(v.id) || {}).wage), w = { ...d.wages }; if (s === was && !oldWage(v) && !(w[v.id] || {}).again) delete w[v.id]; else w[v.id] = { again: oldWage(v) || !!(w[v.id] || {}).again, was: v.id in d.wages ? d.wages[v.id].was : was, now: s }; put(d.now, w); };
+  const badWage = Object.values(d.wages).some((w) => w.now !== '' && !(typed(w.now) >= 0));
+  const stop = FIELDS.some(wrong) || order || badWage;
+  // A save that went through although its answer got lost: the stored values are already the typed ones.
+  const eq = (a, b) => a === b || (typed(a) !== '' && typed(a) === typed(b)), wageKeys = Object.keys(d.wages);
+  const wentThrough = !busy && !!draft && changed.length + wageKeys.length > 0 && changed.every((k) => eq(saved[k], d.now[k])) && wageKeys.every((i) => { const x = c.getExtra(i) || {}; return eq(show(x.wage), d.wages[i].now) && x.wageFor === Costing.packMark(c.getPack(i) || {}); });
+  useEffect(() => { if (wentThrough) { setDraft(null); say('It was saved after all. Only the answer came late.'); } }, [wentThrough]);
+  const val = (k, s) => (WORDS.includes(k) ? s : typed(s) === '' ? null : typed(s));
+  const doSave = () => {
+    const steps = [];
+    if (changed.length) steps.push({ list: 'settings', id: 'main', data: Object.fromEntries(changed.map((k) => [k, val(k, d.now[k])])), expect: Object.fromEntries(changed.map((k) => [k, val(k, (c.set[k] === Costing.DEFAULTS[k] && !(k in (st.data.settings || {}))) ? '' : d.base[k])])) });
+    for (const [id, w] of Object.entries(d.wages)) steps.push({ list: 'packExtras', id, data: { wage: typed(w.now) === '' ? null : typed(w.now), wageFor: Costing.packMark(c.getPack(id)) }, expect: { wage: typed(w.was) } });
+    save(steps, 'Settings saved', () => setDraft(null));
+  };
+  const Field = (k, label, unit, off) => html`<label class="field"><span class=${off ? 'mut' : ''}>${label}</span><span class="unit"><${Num} disabled=${off} value=${d.now[k]} wrong=${wrong(k)} onChange=${set(k)} /><span>${unit}</span></span></label>`;
+  const Choice = (k, v, label, text) => html`<label class=${'choice' + (d.now[k] === v ? ' on' : '')}><input type="radio" name=${k} checked=${d.now[k] === v} onChange=${() => set(k)(v)} /><span>${label}<span class="small">${text}</span></span></label>`;
+  const byPack = d.now.labour === 'pack', oh = c.overhead, rate = (k) => (oh ? money(num(oh[k])) : DASH), packs = [...c.packs].sort((a, b) => packName(c, a).localeCompare(packName(c, b), 'en', { numeric: true })), need = packs.filter((v) => wageOf(v) === '' || oldWage(v)).length;
+  const backup = () => {
+    if (inPreview) return say('The backup does not work in this try-out copy. It works in the real app.', 'bad');
+    const a = document.createElement('a'), url = URL.createObjectURL(new Blob([JSON.stringify(Store.ownEntries(), null, 2)], { type: 'application/json' }));
+    a.href = url; a.download = 'costing-new-backup-' + new Date().toLocaleDateString('en-CA') + '.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  return html`<${Top} title="Settings">${draft && html`<${Chip} kind="warn">Not saved<//><button type="button" class="btn" onClick=${() => setDraft(null)}>Discard</button>`}<button type="button" class="btn pri" disabled=${!draft || stop || busy} onClick=${doSave}>${busy ? 'Saving\u2026' : 'Save changes'}</button><//>
+    <fieldset class="lock stack" disabled=${busy}><div class="grid3"><div class="stack">
+      <section class="card pad stack" style="gap:.625rem"><h2>Labour</h2>${Choice('labour', 'flat', 'One rate per kg', 'As in the old app: ' + RS + rate('labourPerKg') + ' per kg')}${Choice('labour', 'pack', 'By pack', 'Packing per bori or box, making per kg')}<div>${Field('karigar', 'Karigar, namkeen only', '₹ per kg', !byPack)}${Field('snackWage', 'Snack wages', '₹ per kg', !byPack)}</div>${byPack && (wrong('karigar') || wrong('snackWage')) && html`<p class="err">Type both rates. Use 0 if there is none.</p>`}</section>
+      <section class="card pad"><h2>Wastage</h2><div style="margin-top:.25rem">${Field('wasteProduct', 'Product and overfill', '%')}${Field('wasteFilm', 'Laminate', '%')}${(wrong('wasteProduct') || wrong('wasteFilm')) && html`<p class="err">Type a number from 0 to 50.</p>`}</div></section></div>
+      <div class="stack"><section class="card pad stack" style="gap:.625rem"><h2>GST</h2>${Choice('gst', 'piling', 'Credit is piling up', 'No GST is being paid in cash')}${Choice('gst', 'cash', 'GST is paid in cash', 'Credit gets used up every month')}<div>${Field('refund', 'Refund expected', '%')}${Field('toyGst', 'GST on toys', '%')}</div><div><span class="small mut">GST you pay yourself on freight (reverse charge)</span>${Field('freightGstLocal', 'Local', '%')}${Field('freightGstOut', 'Outstation', '%')}</div>${(wrong('toyGst') || wrong('freightGstLocal') || wrong('freightGstOut')) && html`<p class="err">GST must be from 0 to 40%.</p>`}${wrong('refund') && html`<p class="err">The refund must be from 0 to 100%.</p>`}</section>
+      <section class="card pad"><h2>Profit colours</h2><div style="margin-top:.25rem"><label class="field"><span><${Chip} kind="bad">Loss<//> below</span><span class="unit"><${Num} value=${d.now.lossBelow} wrong=${wrong('lossBelow') || order} onChange=${set('lossBelow')} /><span>%</span></span></label><label class="field"><span><${Chip} kind="warn">Thin<//> below</span><span class="unit"><${Num} value=${d.now.thinBelow} wrong=${wrong('thinBelow') || order} onChange=${set('thinBelow')} /><span>%</span></span></label><div style="padding:.4375rem 0"><${Chip} kind="ok">Good<//> ${'\u00a0'}${tidy(num(typed(d.now.thinBelow)))}% and above</div>${order && html`<p class="err">\u201cThin\u201d must be higher than \u201cLoss\u201d.</p>`}</div></section></div>
+      <div class="stack"><section class="card pad"><h2>Overheads per kg</h2><p class="small mut" style="margin-top:.25rem">Shown from the old app. Change them there during the trial.</p>${oh ? html`<${Line} label="Labour" value=${rate('labourPerKg')} /><${Line} label="Boiler and fuel" value=${rate('boilerFuelPerKg')} /><${Line} label="Electricity" value=${rate('electricityPerKg')} /><${Line} label="Indirect" value=${rate('indirectPerKg')} /><${Line} cls="sum" label="Total" value=${RS + money(num(oh.labourPerKg) + num(oh.boilerFuelPerKg) + num(oh.electricityPerKg) + num(oh.indirectPerKg))} />` : html`<div class="note bad" style="margin-top:.625rem"><span>The overheads record is missing in the old app, so no profit is shown.</span></div>`}</section>
+      <section class="card pad"><h2>Screen colour</h2><div role="group" aria-label="Screen colour" class="row" style="gap:.625rem;margin-top:.625rem">${Object.entries(THEMES).map(([k, [name, a, b, e]]) => html`<button type="button" key=${k} class="swatch" aria-pressed=${String(theme === k)} onClick=${() => { setTheme(k); pickTheme(k); }}><span aria-hidden="true"><i style=${'background:' + a}></i><i style=${'background:' + b}></i><i style=${'background:' + e}></i></span>${name}</button>`)}</div></section>
+      <section class="card pad"><h2>Safety</h2>${st.sample ? html`<p class="small mut" style="margin-top:.375rem">You are looking at sample data. Nothing is read from or saved to the real database.</p>` : html`<p style="margin-top:.5rem">${st.guard === 'locked' ? html`<${Chip} kind="ok">Locked<//> This login cannot change the old app's data.` : st.guard === 'open' ? html`<${Chip} kind="bad">Not locked<//> This login can also change the old app's data.` : html`<${Chip} kind="warn">Not checked<//> <button type="button" class="link" onClick=${() => Store.checkGuard()}>Check now</button>`}</p>`}<button type="button" class="btn" style="width:100%;margin-top:.75rem" onClick=${backup}>Download backup</button><p class="small mut" style="margin-top:.5rem">Holds what was made in this app. Loading a backup back in comes with the full version. The old app has its own backup.</p></section></div></div>
+    ${byPack && html`<section class="card"><div class="head"><h2>Packing wages for one bori, bag or box</h2><div class="grow"></div>${need > 0 ? html`<${Chip} kind="warn">${plural(need, 'pack still needs', 'packs still need')} a wage<//>` : html`<${Chip} kind="ok">All entered<//>`}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(23rem,100%),1fr));gap:0 2rem;padding:0 1rem 1rem">${packs.map((v) => html`<label class="field" key=${v.id} style="border-bottom:1px solid var(--line)"><span>${packName(c, v)} <span class="small mut">${packDetail(v)}</span>${oldWage(v) && html` <button type="button" class="link small" style="color:var(--warn)" onClick=${(e) => { e.preventDefault(); setWage(v, wageOf(v)); }}>Pack changed. Wage still right?</button>`}</span><span class="unit"><${Num} low value=${wageOf(v)} wrong=${(wageOf(v) !== '' && !(typed(wageOf(v)) >= 0)) || oldWage(v)} onChange=${(s) => setWage(v, s)} /><span style="min-width:1rem">₹</span></span></label>`)}</div></section>`}</fieldset>`;
+}
+
+/* =====================================================================
+   8. RECIPE SHEETS for the factory floor: Hindi and English, no costs
+   ===================================================================== */
+const SheetRows = ({ rows, times }) => html`<table><thead><tr><th class="n">#</th><th class="n">✓</th><th>सामग्री / Ingredient</th><th class="q">मात्रा / Qty</th></tr></thead><tbody>${rows.map((r, i) => html`<tr key=${i}><td class="n">${i + 1}</td><td class="n"><span class="tick"></span></td><td>${r.name}${r.type === 'sub' && html`<span class="kind">तैयार / PREPARED</span>`}</td><td class="q">${sheetQty(r.qty * times)}</td></tr>`)}</tbody></table>`;
+function Sheet({ c, item, times }) {
+  const isP = item.kind === 'product', rec = isP ? c.getProduct(item.id) : c.getSub(item.id);
+  if (!rec) return null;
+  const r = isP ? c.product(item.id) : c.sub(item.id), src = isP && r.usingNew ? c.getVersion(item.id) : rec;
+  const out = num(isP ? src.batchOutputKg : src.outputKg), parts = c.needs(src.bom, times);
+  const kind = isP ? [rec.category === 'snacks' ? 'Snacks' : 'Namkeen', rec.subVariety] : [(PROCESSES.find((p) => p[0] === rec.type) || ['', rec.type])[1], r.yieldPct === null ? '' : 'yield ' + pct(r.yieldPct)];
+  return html`<section class="sheet"><header><span class="who">MARUTI NAMKEEN & SNACKS</span><span class="what">${isP ? html`उत्पादन रेसिपी<br />PRODUCTION RECIPE` : html`उप-विधि<br />SUB-RECIPE`}</span></header>
+    <h1>${rec.name}</h1><p class="meta">${[...kind, plural(r.rows.length, 'item'), times !== 1 && 'Batch \u00d7' + tidy(times, 2), isP && r.usingNew && 'नई रेसिपी / New version'].filter(Boolean).join(' \u00b7 ')}</p>
+    <div class="out-bar"><span>${isP ? 'तैयार माल / Batch output' : 'इनपुट / Input \u2192 आउटपुट / Output'}</span><b>${isP ? sheetQty(out * times) : sheetQty(r.inKg * times) + ' \u2192 ' + sheetQty(out * times)}</b></div>
+    <${SheetRows} rows=${r.rows} times=${times} />
+    ${isP && rec.notes && rec.notes.trim() && html`<div class="say"><b>नोट / Notes</b>${rec.notes}</div>`}
+    ${parts.map(({ sub, kg }) => { const s = c.sub(sub.id); return html`<div class="part" key=${sub.id}><h2>${sub.name}</h2><p>इस बैच के लिए चाहिए / Needed for this batch: <b>${sheetQty(kg)}</b> · मानक बैच / Standard batch below makes: <b>${sheetQty(num(sub.outputKg))}</b></p><${SheetRows} rows=${s.rows} times=${1} /></div>`; })}
+    <div class="sign"><span>तैयार किया / Prepared by: ________________</span><span>जाँच / Checked by: ________________</span></div>
+    <footer>मारुती नमकीन · ${new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</footer></section>`;
+}
+function PrintBox({ c, items, onClose }) {
+  const one = items.length === 1 ? items[0] : null, r = one && (one.kind === 'product' ? c.product(one.id) : c.sub(one.id));
+  const name = one ? ((one.kind === 'product' ? c.getProduct(one.id) : c.getSub(one.id)) || {}).name : plural(items.length, one ? '' : items[0].kind === 'product' ? 'recipe' : 'sub-recipe');
+  const [times, setTimes] = useState(1), [kg, setKg] = useState('');
+  const n = typed(kg), base = r ? r.outKg : 0, use = one && n > 0 && base > 0 ? n / base : times, bad = kg !== '' && !(n > 0);
+  const go = () => {
+    if (inPreview) { onClose(); return say('Printing does not work in this try-out copy. It works in the real app.', 'bad'); }
+    render(html`${items.map((it) => html`<${Sheet} key=${it.kind + it.id} c=${c} item=${it} times=${use} />`)}`, document.getElementById('print'));
+    onClose();
+    // Only this button prints the sheets. Ctrl+P on a page still prints that page.
+    const root = document.documentElement, done = () => { root.classList.remove('sheets'); ['pointerdown', 'keydown'].forEach((e) => window.removeEventListener(e, done, true)); };
+    root.classList.add('sheets');
+    setTimeout(() => { window.print(); setTimeout(() => ['pointerdown', 'keydown'].forEach((e) => window.addEventListener(e, done, true)), 300); }, 150);
+  };
+  return html`<${Pop} title=${'Print ' + name} onClose=${onClose}><p class="mut">Quantities only, no costs. With tick boxes for the floor, in Hindi and English.</p>
+    <div><span class="small mut">Batch size</span><div style="margin-top:.25rem"><${Seg} label="Batch size" value=${kg === '' ? times : 0} options=${[[1, '\u00d7 1'], [2, '\u00d7 2'], [5, '\u00d7 5'], [10, '\u00d7 10']]} onChange=${(v) => { setTimes(v); setKg(''); }} /></div></div>
+    ${one && base > 0 && html`<label class="field"><span>Or type the output you want</span><span class="unit"><${Num} value=${kg} wrong=${bad} placeholder=${tidy(base)} onChange=${setKg} /><span>kg</span></span></label><div class="box"><span>Output on the sheet</span><span class="fig num">${sheetQty(base * use)}</span></div>`}
+    <div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${onClose}>Cancel</button><button type="button" class="btn pri" disabled=${bad} onClick=${go}>Print</button></div><//>`;
+}
+
+/* =====================================================================
+   9. THE FRAME: login, menu, and which page is open
+   ===================================================================== */
+const MENU = [['packs', 'All packs'], ['products', 'Products'], ['subrecipes', 'Sub-recipes'], ['ingredients', 'Ingredients'], ['whatif', 'What-if'], ['settings', 'Settings']];
+const DRAFT_OF = { packs: 'wage:', products: 'recipe:', subrecipes: 'sub:', settings: 'settings' };
+
+function readRoute() {
+  const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
+  return { page: page || 'packs', id: id || '' };
+}
+const scrolls = {}; // where each list was scrolled to, so that Back returns to the same row
+function useRoute() {
+  const [route, setRoute] = useState(readRoute);
+  useEffect(() => {
+    let last = location.hash;
+    const note = () => { scrolls[last] = window.scrollY; };
+    const go = () => { last = location.hash; setRoute(readRoute()); };
+    window.addEventListener('scroll', note, { passive: true });
+    window.addEventListener('hashchange', go);
+    return () => { window.removeEventListener('scroll', note); window.removeEventListener('hashchange', go); };
+  }, []);
+  return route;
+}
+
+function Login({ st }) {
+  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [see, setSee] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const go = async (e) => {
+    e.preventDefault();
+    if (busy || !email.trim() || !pw) return;
+    setBusy(true); setErr('');
+    try { await Store.login(email, pw); } catch (x) { setErr(x.message); setPw(''); setBusy(false); }
+  };
+  const off = st.problem === 'library';
+  return html`<div class="gate"><form class="card" onSubmit=${go}><h1>Maruti Costing</h1><p class="mut" style="margin-top:.25rem">New version, on trial</p>
+    ${st.byeReason === 'idle' && html`<div class="note" style="margin-top:1rem;padding-right:.875rem"><span>You were logged out after 5 minutes without use.${drafts.size ? ' Your unsaved work is still here. Log in again in this tab to continue.' : ''}</span></div>`}
+    ${off && html`<div class="note bad" style="margin-top:1rem;padding-right:.875rem"><span>The login service did not load. Check the internet and reload the page.</span></div>`}
+    <label>Email<input class="inp" type="email" autocomplete="username" value=${email} disabled=${busy || off} onInput=${(e) => { setEmail(e.target.value); setErr(''); }} /></label>
+    <label>Password<input class="inp" type=${see ? 'text' : 'password'} autocomplete="current-password" value=${pw} disabled=${busy || off} onInput=${(e) => { setPw(e.target.value); setErr(''); }} /></label>
+    <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" checked=${see} onChange=${() => setSee(!see)} />Show password</label>
+    ${err && html`<p class="err" role="alert" style="margin-top:.875rem">${err}</p>`}
+    <button class="btn pri" disabled=${busy || off || !email.trim() || !pw}>${busy ? 'Logging in\u2026' : 'Log in'}</button>
+    <button type="button" class="btn" style="margin-top:.625rem" onClick=${() => { parkDrafts(); Store.startSample(); }}>Try it with sample data</button></form></div>`;
+}
+// Unsaved real work never mixes with the sample data.
+const parked = new Map();
+function parkDrafts() { parked.clear(); drafts.forEach((v, k) => parked.set(k, v)); drafts.clear(); Object.keys(kept).forEach((k) => delete kept[k]); }
+function unparkDrafts() { drafts.clear(); parked.forEach((v, k) => drafts.set(k, v)); parked.clear(); Object.keys(kept).forEach((k) => delete kept[k]); }
+
+const Waiting = ({ title, text, children }) => html`<div class="gate"><div class="card"><h1>${title}</h1><p class="mut" style="margin-top:.5rem">${text}</p>${children}</div></div>`;
+
+function Broken({ children }) { // a fault on one page shows a message, never a blank screen
+  const [error] = useErrorBoundary((e) => console.error('page fault', e));
+  if (!error) return children;
+  return html`<div class="note bad"><span>This page could not be shown (${String(error.message || error)}). The other pages still work.</span><button type="button" class="btn" onClick=${() => location.reload()}>Reload</button></div>`;
+}
+
+function Frame({ st }) {
+  const route = useRoute();
+  const [mode, setMode] = useKept('freight', 'local');
+  const [, tick] = useState(0), [leaving, setLeaving] = useState(false);
+  useEffect(() => { const f = () => tick((n) => n + 1); draftWatch.add(f); f(); return () => draftWatch.delete(f); }, []);
+  const leave = () => {
+    if (st.sample) { Store.logout(); return unparkDrafts(); }
+    if (drafts.size && !leaving) return setLeaving(true);
+    drafts.clear(); keepDrafts(); Store.logout();
+  };
+  useEffect(() => {
+    window.scrollTo(0, scrolls[location.hash] || 0);
+    const nav = document.querySelector('.side nav'), here = nav && nav.querySelector('[aria-current="page"]'); // on a phone the menu scrolls sideways
+    if (here && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = here.offsetLeft - nav.offsetLeft - 16;
+  }, [route.page, route.page === 'pack' ? route.id : '']);
+  const input = st.data, c = useMemo(() => Costing.create(input), [input]);
+  const at = MENU.some((m) => m[0] === route.page) ? route.page : 'packs';
+  const home = () => html`<${AllPacks} c=${c} mode=${mode} setMode=${setMode} />`;
+  const page = {
+    packs: home,
+    pack: () => html`<${PackPage} key=${route.id} c=${c} id=${route.id} mode=${mode} setMode=${setMode} />`,
+    products: () => html`<${Products} c=${c} id=${route.id} mode=${mode} />`,
+    subrecipes: () => html`<${SubRecipes} c=${c} id=${route.id} />`,
+    ingredients: () => html`<${Ingredients} c=${c} id=${route.id} />`,
+    whatif: () => html`<${WhatIf} c=${c} input=${input} mode=${mode} setMode=${setMode} />`,
+    settings: () => html`<${SettingsPage} c=${c} st=${st} />`,
+  }[route.page] || home;
+  return html`<div class="shell"><aside class="side"><div class="brand">Maruti Costing</div>
+      <nav aria-label="Main menu">${MENU.map(([k, t]) => html`<a key=${k} href=${'#/' + k} aria-current=${at === k ? 'page' : undefined}><${Icon} n=${k} />${t}${DRAFT_OF[k] && hasDraft(DRAFT_OF[k]) && html`<span class="dot" title="Not saved yet"></span>`}</a>`)}</nav>
+      <div class="grow"></div><div class="foot">${st.sample ? 'Sample data. Nothing here is real.' : html`Trial version. Rates come live from the old app.${/github\.io$/.test(location.hostname) && html` <a href="maruti_costing.html" target="_blank" rel="noopener" style="text-decoration:underline">Open the old app</a>`}<br /><b>${st.user.email}</b>`}</div>
+      <button type="button" class="out" onClick=${leave}>${st.sample ? 'Close sample' : 'Log out'}</button></aside>
+    <main>
+      ${st.offline && html`<div class="note warn" role="status"><span><strong>No internet.</strong> The figures are as of ${st.seenAt ? st.seenAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : 'the last update'}. Saving is not possible until it is back.${Date.now() - st.offlineSince > 40000 ? ' If your internet is working, reload the page. Your unsaved work is kept.' : ''}</span>${Date.now() - st.offlineSince > 40000 && html`<button type="button" class="btn" onClick=${() => location.reload()}>Reload</button>`}</div>`}
+      ${st.guard === 'open' && html`<div class="note bad"><span><strong>Safety lock is missing.</strong> This login can also change the old app's data. Use the new app's login, or put the new database rules in place.</span></div>`}
+      <${Broken} key=${route.page + (route.page === 'pack' ? route.id : '')}>${page()}<//></main>
+      ${leaving && html`<${Ask} title="You have unsaved work" text="If you log out now, it will be lost." yes="Log out" onNo=${() => setLeaving(false)} onYes=${leave} />`}</div>`;
+}
+
+function App() {
+  const [, tick] = useState(0), redraw = () => tick((n) => n + 1);
+  // The extra redraw is needed: the login answer can arrive before this starts watching, and would then never be shown.
+  useEffect(() => { const stop = Store.watch(redraw); redraw(); return stop; }, []);
+  const st = Store.get();
+  const out = html`<button type="button" class="btn" onClick=${() => Store.logout()}>Log out</button>`, again = html`<button type="button" class="btn pri" onClick=${() => location.reload()}>Reload the page</button>`;
+  return html`${st.stage === 'start' ? html`<${Waiting} title="Maruti Costing" text="Checking the login\u2026" />`
+    : st.stage === 'login' ? html`<${Login} st=${st} />`
+    : st.stage === 'loading' ? html`<${Waiting} title="Maruti Costing" text=${st.slow ? 'This is taking long. Please check the internet. No figure is shown until every list has loaded.' : 'Loading rates, recipes and packs\u2026'}>${st.slow && html`${again}${out}`}<//>`
+    : st.stage === 'refused' ? html`<${Waiting} title=${st.problem.code === 'permission-denied' ? 'The database refused this login' : 'The database could not be read'} text=${st.problem.code === 'permission-denied' ? 'Use the new app\u2019s login. If you did, the new database rules are not in place yet, or the email in them is spelled differently. (List: ' + st.problem.key + ')' : 'Reason given: ' + st.problem.code + '.'}>${again}${out}<//>`
+    : html`<${Broken}><${Frame} st=${st} /><//>`}<${Toast} />`;
+}
+
+setTheme(getTheme());
+// Links inside the app change only the part after #, also where the page is shown inside another window.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest && e.target.closest('a[href^="#/"]');
+  if (a && !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); location.hash = a.getAttribute('href'); }
+});
+window.addEventListener('beforeunload', (e) => { if (drafts.size && !Store.get().sample) { e.preventDefault(); e.returnValue = ''; } });
+render(html`<${App} />`, document.getElementById('app'));
+Store.start();
+</script>
+</body>
+</html>
