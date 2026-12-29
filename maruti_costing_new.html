@@ -9,6 +9,7 @@
   New Costing app, trial version. A separate file from maruti_costing.html, which it does not change.
   It reads the old app's lists live and saves only to its own lists (names starting with new_).
   Version 2, 29 Dec 2026: profit = selling price without GST - cost. The GST to claim or to pay has its own field.
+  Version 3, 29 Dec 2026: search and filters (type, pack size) on What-if and All packs, ingredient search on What-if.
   Parts: 1 calculations, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 8 recipe sheets, 9 frame.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -81,6 +82,12 @@ main{min-width:0;padding:1rem 1.5rem 1.25rem;display:flex;flex-direction:column;
 .find:focus-within{outline:2px solid var(--pri);border-color:var(--pri)}
 .find input{border:0;outline:0;background:transparent;width:100%;min-width:0}
 .find .icon{color:var(--mut);width:1.0625rem;height:1.0625rem}
+.find.wide{flex:none;width:100%}
+.choose{margin-top:.375rem;max-height:15rem;overflow-y:auto;border:1px solid var(--line);border-radius:.5rem}
+.choose>div{display:flex;justify-content:space-between;gap:.75rem;padding:.5rem .75rem;border-bottom:1px solid var(--line);cursor:pointer}
+.choose>div:last-child{border-bottom:0}
+.choose>div:hover,.choose>div[aria-selected="true"]{background:var(--pri-bg)}
+.choose>p{padding:.625rem .75rem}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:.5rem;background:var(--card);padding:.1875rem;gap:.1875rem}
 .seg button{height:2rem;padding:0 .875rem;border:0;border-radius:.375rem;background:transparent;color:var(--mut);font-size:.875rem;white-space:nowrap;cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--pri);color:var(--pri-ink);font-weight:600}
@@ -132,6 +139,19 @@ main{min-width:0;padding:1rem 1.5rem 1.25rem;display:flex;flex-direction:column;
 .split.wide-left{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .split.ctl{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}
 .stick{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow-y:auto}
+/* With less room (two windows side by side) what stood next to each other stands one below the other, so that no column is cut.
+   The list then scrolls inside its own frame, with the details right below it. */
+@media (min-width:900px){
+  .t tbody th{overflow-wrap:anywhere} /* a very long word breaks before a column gets cut */
+  @container (max-width:64rem){
+    .split:not(.ctl){grid-template-columns:minmax(0,1fr)}
+    .split:not(.ctl)>:first-child{max-height:42vh;overflow:hidden auto}
+    .split:not(.ctl)>.stick{position:static;max-height:none;overflow:visible}
+    .split.ctl{grid-template-columns:minmax(0,1fr)}
+    .split.ctl>.stick{position:static;max-height:none;overflow:visible;flex-flow:row wrap;align-items:flex-start}
+    .split.ctl>.stick>.card{flex:1 1 18rem}
+  }
+}
 .head{display:flex;flex-wrap:wrap;align-items:center;gap:.625rem;padding:.75rem 1rem .5rem}
 .empty{padding:2rem 1rem;text-align:center;color:var(--mut)}
 fieldset.lock{border:0;margin:0;padding:0;min-width:0}
@@ -142,6 +162,7 @@ fieldset.lock.stack{display:flex}
 .t{width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 .t th,.t td{padding:.3125rem .875rem;border-bottom:1px solid var(--line);text-align:left}
 .t td.r,.t th.r{text-align:right;white-space:nowrap}
+.t td.wrap,.t thead th.wrap{white-space:normal}
 .t thead th{position:sticky;top:0;z-index:1;background:var(--card);padding:.625rem .875rem;font-size:.8125rem;font-weight:600;color:var(--mut);white-space:nowrap}
 .t thead th:first-child{border-top-left-radius:.625rem}.t thead th:last-child{border-top-right-radius:.625rem}
 .stick .t thead th,.t.flat thead th{position:static}
@@ -1091,7 +1112,7 @@ const Store = (function () {
    4. SCREEN PARTS shared by all pages
    Screens are written with Preact and htm: html`<b>${value}</b>`
    ===================================================================== */
-const { html, render, useState, useEffect, useMemo, useRef, useErrorBoundary } = htmPreact;
+const { html, render, useState, useEffect, useLayoutEffect, useMemo, useRef, useErrorBoundary } = htmPreact;
 const num = Costing.num, list = Costing.list;
 
 /* ---------- numbers and names ---------- */
@@ -1142,6 +1163,19 @@ function segmentOf(v) { // same rule as the old app
   const m = num(v.mrp);
   return m === 5 ? '5rs' : m === 10 ? '10rs' : m === 20 ? '20rs' : m >= 50 && m <= 120 ? 'family_budget' : m > 120 && m <= 200 ? 'family_economy' : m > 200 ? 'family_premium' : 'unassigned';
 }
+// Choices for a filter. "Puff, all" stands for both kinds of puff, "Family, all" for every family pack; they are offered only when more than one kind is in use.
+const WHOLE = { puff: 'Puff, all', fryum: 'Fryum, all', kurmuray: 'Kurmuray, all', family: 'Family, all' };
+const wholeOf = (k) => { const g = String(k).split('_')[0]; return g in WHOLE ? g : ''; };
+const inGroup = (k, choice) => choice === 'all' || k === choice || wholeOf(k) === choice;
+function choices(names, used, all) {
+  const keys = Object.keys(names).filter((k) => used.has(k)), out = [['all', all]];
+  for (const k of keys) {
+    const g = wholeOf(k);
+    if (g && !out.some(([v]) => v === g) && keys.filter((x) => wholeOf(x) === g).length > 1) out.push([g, WHOLE[g]]);
+    out.push([k, names[k]]);
+  }
+  return out;
+}
 function unitOf(v) { // what one unit is called
   if (v.packingType === 'box') return 'box';
   return num((v.primaryBag || {}).pouchesPerBag) > 1 && num((v.masterBag || {}).primaryBagsPerMaster) > 1 ? 'bori' : 'bag';
@@ -1156,7 +1190,9 @@ const packName = (c, v) => ((c.getProduct(v.productId) || {}).name || v.productN
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'en', { sensitivity: 'base', numeric: true });
 const plainText = (s) => String(s || '').toLowerCase().replace(/\u00a0/g, ' ').replace(/\s*[\u00d7x]\s*(?=\d)/g, 'x').replace(/\u20B9\s*/g, '');
-const has = (text, q) => plainText(q).trim().split(/\s+/).every((w) => plainText(text).includes(w)); // "bhujia 240", "12x22" and "12 \u00d7 22" all work
+// "bhujia 240", "12x22" and "12 \u00d7 22" all work. A comma means "or": "boondi, ringo" finds both.
+const askedFor = (q) => plainText(q).split(',').map((x) => x.trim()).filter(Boolean);
+const has = (text, q) => { const t = plainText(text), any = askedFor(q); return !any.length || any.some((x) => x.split(/\s+/).every((w) => t.includes(w))); };
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
 
 /* ---------- memory while the tab is open ---------- */
@@ -1222,13 +1258,48 @@ const Chip = ({ kind = '', children }) => html`<span class=${'chip ' + kind}>${c
 const Pct = ({ c, v }) => (v === null || v === undefined ? html`<span class="mut">${DASH}</span>` : html`<span class=${'chip pct ' + c.level(v)}>${pct(v)}</span>`);
 // The small red mark: this pack makes a profit only if the GST to claim really comes back.
 const Flag = ({ x }) => { const t = x.onlyWithGst && 'Loss of ' + rupees(-x.without) + ' if the GST to claim never comes back'; return t && html`<span class="flag" role="img" aria-label=${t} title=${t}>!</span>`; };
-const Find = ({ value, onChange, label }) => html`<label class="find"><${Icon} n="find" /><input type="search" aria-label=${label} placeholder=${label} value=${value} onInput=${(e) => onChange(e.target.value)} /></label>`;
+const Find = ({ value, onChange, label, hint }) => html`<label class="find" title=${hint}><${Icon} n="find" /><input type="search" aria-label=${label} placeholder=${label} value=${value} onInput=${(e) => onChange(e.target.value)} /></label>`;
 const Seg = ({ label, value, options, onChange, disabled }) => html`<div class="seg" role="group" aria-label=${label}>${options.map(([v, t]) => html`<button type="button" key=${v} disabled=${disabled} aria-pressed=${String(v === value)} onClick=${() => v !== value && onChange(v)}>${t}</button>`)}</div>`;
-const Pick = ({ label, value, options, onChange }) => html`<label class="pick">${label}<select value=${value} onChange=${(e) => onChange(e.target.value)}>${options.map(([v, t]) => html`<option key=${v} value=${v}>${t}</option>`)}</select></label>`;
+const Pick = ({ label, value, options, onChange }) => html`<label class="pick">${label}<select aria-label=${label} value=${value} onChange=${(e) => onChange(e.target.value)}>${options.map(([v, t]) => html`<option key=${v} value=${v}>${t}</option>`)}</select></label>`;
 const Line = ({ label, sub, value, cls = '' }) => html`<div class=${'line ' + cls}><span>${label}${sub && html`<span class="small mut">${sub}</span>`}</span><span class="num">${value}</span></div>`;
 const Num = ({ value, onChange, wrong, low, ...rest }) => html`<input type="text" inputmode="decimal" autocomplete="off" class=${'inp n' + (wrong ? ' wrong' : '') + (low ? ' low' : '')} aria-invalid=${wrong ? 'true' : undefined} value=${value} onInput=${(e) => onChange(e.target.value)} ...${rest} />`;
 const Top = ({ title, back, children }) => html`<div class="row">${back && html`<a class="btn low" href=${back} aria-label="Back" title="Back"><${Icon} n="back" /></a>`}<h1>${title}</h1>${Store.get().sample && html`<${Chip} kind="plain">Sample data<//>`}<div class="grow"></div>${children}</div>`;
 const FREIGHT = [['local', 'Local'], ['out', 'Outstation']];
+
+/* ---------- the filter for packs: search, type and pack size. The same on All packs and on What-if ---------- */
+function usePackFilter(c, page) {
+  const [q, setQ] = useKept(page + '.q', ''), [type, setType] = useKept(page + '.type', 'all'), [size, setSize] = useKept(page + '.size', 'all');
+  const { info, types, sizes } = useMemo(() => {
+    const info = new Map(c.packs.map((v) => { const p = c.getProduct(v.productId); return [v.id, { type: typeOf(p), size: segmentOf(v), text: packName(c, v) + ' ' + packDetail(v) + ' ' + ((p || {}).subVariety || '') }]; }));
+    const used = (k) => new Set([...info.values()].map((x) => x[k]));
+    return { info, types: choices(TYPES, used('type'), 'All types'), sizes: choices(SEGMENTS, used('size'), 'All sizes') };
+  }, [c]);
+  const t = types.some(([k]) => k === type) ? type : 'all', s = sizes.some(([k]) => k === size) ? size : 'all'; // a group that is no longer in use counts as "all"
+  return {
+    on: askedFor(q).length > 0 || t !== 'all' || s !== 'all',
+    match: (v) => { const x = info.get(v.id); return inGroup(x.type, t) && inGroup(x.size, s) && has(x.text, q); },
+    clear: () => { setQ(''); setType('all'); setSize('all'); },
+    find: html`<${Find} label="Search packs" hint="For several products, put commas between the names: boondi, ringo" value=${q} onChange=${setQ} />`,
+    bar: html`<${Pick} label="Type" value=${t} options=${types} onChange=${setType} /><${Pick} label="Pack size" value=${s} options=${sizes} onChange=${setSize} />`,
+  };
+}
+// A search box that adds something: type a few letters and choose from the list below it. The arrow keys, Enter and Esc work too.
+function AddBySearch({ label, items, empty, onPick }) { // items: [{ id, name, note }]
+  const [q, setQ] = useState(''), [open, setOpen] = useState(false), [at, setAt] = useState(0), listRef = useRef();
+  // The best match comes first: the exact name, then names that begin with what was typed, then a word that does.
+  const want = plainText(q).trim(), rank = (x) => { const t = plainText(x.name).trim(); return !want || t === want ? 0 : t.startsWith(want) ? 1 : /[ (]/.test(t.charAt(t.indexOf(want) - 1)) && t.includes(want) ? 2 : 3; };
+  const found = items.filter((x) => has(x.name, q)).map((x) => [rank(x), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), now = Math.min(at, found.length - 1);
+  const pick = (x) => { if (!x) return; setQ(''); setAt(0); setOpen(false); onPick(x); };
+  const key = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) setOpen(true); else if (found.length) setAt((now + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (open) pick(found[now]); }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); setQ(''); setAt(0); setOpen(false); }
+  };
+  useEffect(() => { const e = open && listRef.current && listRef.current.children[now]; if (e && e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); }, [now, open]);
+  return html`<div><label class="find wide"><${Icon} n="find" /><input type="text" role="combobox" autocomplete="off" aria-label=${label} aria-autocomplete="list" aria-expanded=${String(open)} aria-controls="add-list" aria-activedescendant=${open && found.length ? 'add-' + now : undefined}
+      placeholder=${label} value=${q} onFocus=${() => setOpen(true)} onClick=${() => setOpen(true)} onBlur=${() => setOpen(false)} onInput=${(e) => { setQ(e.target.value); setAt(0); setOpen(true); }} onKeyDown=${key} /></label>
+    ${open && html`<div class="choose" id="add-list" role="listbox" aria-label="Choices" ref=${listRef} onMouseDown=${(e) => e.preventDefault()}>${found.map((x, i) => html`<div key=${x.id} id=${'add-' + i} role="option" aria-selected=${String(i === now)} onClick=${() => pick(x)}><span>${x.name}</span><span class="mut num">${x.note}</span></div>`)}${!found.length && html`<p class="small mut">${empty}</p>`}</div>`}</div>`;
+}
 function Pop({ title, onClose, children }) {
   const ref = useRef();
   useEffect(() => { const d = ref.current; if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }, []);
@@ -1306,25 +1377,27 @@ const GROUPS = [['none', 'None'], ['product', 'Product'], ['segment', 'Pack size
 const SORTS = [['low', 'Lowest profit first'], ['high', 'Highest profit first'], ['gap', 'Biggest gap from old app'], ['name', 'Name'], ['mrp', 'MRP']];
 
 function AllPacks({ c, mode, setMode }) {
-  const [q, setQ] = useKept('packs.q', ''), [only, setOnly] = useKept('packs.only', 'all'), [group, setGroup] = useKept('packs.group', 'none'), [sort, setSort] = useKept('packs.sort', 'low');
+  const f = usePackFilter(c, 'packs'), [only, setOnly] = useKept('packs.only', 'all'), [group, setGroup] = useKept('packs.group', 'none'), [sort, setSort] = useKept('packs.sort', 'low');
   const all = useMemo(() => c.packs.map((v) => {
     const x = c.pack(v.id, mode), p = c.getProduct(v.productId);
     return { v, x, old: c.old(v.id, mode), p, name: packName(c, v), level: x.ok ? c.level(x.profitPct) : 'missing' };
   }), [c, mode]);
-  const missing = all.filter((r) => r.level === 'missing'), doubt = all.filter((r) => r.x.alerts.length), risk = all.filter((r) => r.x.onlyWithGst).length;
+  const missing = all.filter((r) => r.level === 'missing'), doubt = all.filter((r) => r.x.alerts.length);
   const gstOpen = useMemo(() => c.rms.filter((r) => c.check(r) === 'gst' && c.reach(r.id).products.length).length, [c]);
-  const count = (l) => all.filter((r) => r.level === l).length;
+  // The numbers on the buttons follow the search and the filter. The notices above them are about all packs.
+  const base = all.filter((r) => f.match(r.v)), count = (l) => base.filter((r) => r.level === l).length, risk = base.filter((r) => r.x.onlyWithGst).length;
+  const showOnly = (k) => { f.clear(); setOnly(k); };
   const thin = tidy(num(c.set.thinBelow)) + '%';
-  const pills = [['all', 'All', all.length], ['bad', 'Loss', count('bad')], ['warn', 'Below ' + thin, count('warn')], ['ok', thin + ' and above', count('ok')], ['missing', 'Missing data', missing.length]];
+  const pills = [['all', 'All', base.length], ['bad', 'Loss', count('bad')], ['warn', 'Below ' + thin, count('warn')], ['ok', thin + ' and above', count('ok')], ['missing', 'Missing data', count('missing')]];
   if (risk || only === 'risk') pills.splice(2, 0, ['risk', html`<span class="flag" aria-hidden="true">!</span>Loss without refund`, risk]);
-  if (doubt.length || only === 'doubt') pills.push(['doubt', 'To check', doubt.length]);
+  if (doubt.length || only === 'doubt') pills.push(['doubt', 'To check', base.filter((r) => r.x.alerts.length).length]);
 
   const gap = (r) => (r.x.ok && r.old ? r.old.pct - r.x.profitPct : -Infinity);
   const order = {
     low: (a, b) => a.x.profitPct - b.x.profitPct, high: (a, b) => b.x.profitPct - a.x.profitPct, gap: (a, b) => gap(b) - gap(a), mrp: (a, b) => num(a.v.mrp) - num(b.v.mrp), name: () => 0,
   }[sort];
   const byProfit = sort === 'low' || sort === 'high' || sort === 'gap';
-  const rows = all.filter((r) => (only === 'all' || (only === 'doubt' ? r.x.alerts.length : only === 'risk' ? r.x.onlyWithGst : r.level === only)) && has(r.name + ' ' + packDetail(r.v) + ' ' + ((r.p || {}).subVariety || ''), q))
+  const rows = base.filter((r) => only === 'all' || (only === 'doubt' ? r.x.alerts.length : only === 'risk' ? r.x.onlyWithGst : r.level === only))
     .sort((a, b) => (byProfit && a.x.ok !== b.x.ok ? (a.x.ok ? -1 : 1) : (byProfit && !a.x.ok ? 0 : order(a, b)) || byName(a, b) || num(a.v.fillWeightG) - num(b.v.fillWeightG)));
 
   const groups = [];
@@ -1349,17 +1422,17 @@ function AllPacks({ c, mode, setMode }) {
     <td class="r hide-s">${r.x.ok ? html`${money(Math.abs(r.x.netGst))} <span class="mut">${below0(r.x.netGst) ? 'to claim' : 'to pay'}</span>` : DASH}</td>
     <td class="r mut hide-s">${r.old ? pct(r.old.pct) : DASH}</td></tr>`;
 
-  return html`<${Top} title="All packs"><${Find} label="Search packs" value=${q} onChange=${setQ} /><${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><//>
+  return html`<${Top} title="All packs">${f.find}<${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><//>
     ${missing.length === 1 && html`<div class="note bad"><span><strong>${missing[0].name}</strong>: ${missing[0].x.faults.map((f) => f.text).join('. ')}. Its profit is hidden.</span><a class="btn" href=${'#/pack/' + missing[0].v.id}>Open pack</a></div>`}
-    ${missing.length > 1 && html`<div class="note bad"><span><strong>${missing.length} packs have missing data</strong>, so their profit is hidden.</span>${only !== 'missing' && html`<button type="button" class="btn" onClick=${() => setOnly('missing')}>Show them</button>`}</div>`}
+    ${missing.length > 1 && html`<div class="note bad"><span><strong>${missing.length} packs have missing data</strong>, so their profit is hidden.</span>${only !== 'missing' && html`<button type="button" class="btn" onClick=${() => showOnly('missing')}>Show them</button>`}</div>`}
     ${c.noOverheads && html`<div class="note warn"><span><strong>Overheads are ₹0 per kg in the old app.</strong> If that is not right, every profit here is too high.</span></div>`}
-    ${doubt.length > 0 && only !== 'doubt' && html`<div class="note warn"><span>${doubt.length === 1 ? html`<strong>${doubt[0].name}</strong>: ${doubt[0].x.alerts.map((a) => a.text).join('. ')}.` : html`<strong>${doubt.length} packs need a check.</strong> Their profit is shown, but it may be wrong.`}</span>${doubt.length === 1 ? html`<a class="btn" href=${'#/pack/' + doubt[0].v.id}>Open pack</a>` : html`<button type="button" class="btn" onClick=${() => setOnly('doubt')}>Show them</button>`}</div>`}
+    ${doubt.length > 0 && only !== 'doubt' && html`<div class="note warn"><span>${doubt.length === 1 ? html`<strong>${doubt[0].name}</strong>: ${doubt[0].x.alerts.map((a) => a.text).join('. ')}.` : html`<strong>${doubt.length} packs need a check.</strong> Their profit is shown, but it may be wrong.`}</span>${doubt.length === 1 ? html`<a class="btn" href=${'#/pack/' + doubt[0].v.id}>Open pack</a>` : html`<button type="button" class="btn" onClick=${() => showOnly('doubt')}>Show them</button>`}</div>`}
     ${gstOpen > 0 && html`<div class="note warn"><span>${plural(gstOpen, 'ingredient in use has', 'ingredients in use have')} 0% GST that nobody has checked yet. The GST to claim or pay can change once they are checked.</span><button type="button" class="btn" onClick=${() => { kept['rm.only'] = true; location.hash = '#/ingredients'; }}>Check them</button></div>`}
-    <div class="row"><div class="pills">${pills.map(([k, t, n]) => html`<button type="button" key=${k} class="pill" aria-pressed=${String(only === k)} onClick=${() => setOnly(k)}>${t} <i>${n}</i></button>`)}</div>
-      <div class="row" style="margin-left:auto"><${Pick} label="Group by" value=${group} options=${GROUPS} onChange=${setGroup} /><${Pick} label="Sort" value=${sort} options=${SORTS} onChange=${setSort} /></div></div>
+    <div class="pills">${pills.map(([k, t, n]) => html`<button type="button" key=${k} class="pill" aria-pressed=${String(only === k)} onClick=${() => setOnly(k)}>${t} <i>${n}</i></button>`)}</div>
+    <div class="row"><div class="row">${f.bar}</div><div class="row" style="margin-left:auto"><${Pick} label="Group by" value=${group} options=${GROUPS} onChange=${setGroup} /><${Pick} label="Sort" value=${sort} options=${SORTS} onChange=${setSort} /></div></div>
     <div class="card tbl"><table class="t"><thead><tr><th scope="col" class="first">Pack</th><th scope="col" class="r hide-s">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Profit ₹</th><th scope="col" class="r">Profit %</th><th scope="col" class="r hide-s">GST ₹</th><th scope="col" class="r hide-s">Old app %</th></tr></thead>
       ${groups.map((g) => html`<tbody key=${g.key}>${g.title && html`<tr class="grp"><th scope="colgroup" colspan="7">${g.title} · ${plural(g.rows.length, 'pack')}</th></tr>`}${g.rows.map(line)}</tbody>`)}
-      ${rows.length === 0 && html`<tbody><tr><td colspan="7" class="empty">${all.length ? 'No pack matches.' : 'There are no packs in the old app yet.'} ${all.length > 0 && html`<button type="button" class="link" onClick=${() => { setQ(''); setOnly('all'); }}>Show all packs</button>`}</td></tr></tbody>`}</table></div>
+      ${rows.length === 0 && html`<tbody><tr><td colspan="7" class="empty">${all.length ? 'No pack matches.' : 'There are no packs in the old app yet.'} ${all.length > 0 && html`<button type="button" class="link" onClick=${() => showOnly('all')}>Show all packs</button>`}</td></tr></tbody>`}</table></div>
     <p class="small mut">Profit is the price without GST, minus the cost. Price is after scheme and includes GST. The GST is approximate and already counted in the profit.${risk > 0 && html` <span class="flag" aria-hidden="true" style="margin-left:.25rem">!</span>means a loss if the GST to claim never comes back.`}</p>`;
 }
 
@@ -1455,6 +1528,13 @@ const small = () => window.innerWidth < 900;
 function useDetail(id) {
   const ref = useRef(), first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; if (!id) return; } if (small() && id && ref.current) ref.current.scrollIntoView({ block: 'start' }); }, [id]);
+  // In a narrow window the list scrolls inside its own frame. The chosen row is then brought into view there.
+  useEffect(() => {
+    const box = ref.current && ref.current.parentElement.firstElementChild, row = box && box.querySelector('[aria-selected="true"]');
+    if (!row || getComputedStyle(box).overflowY !== 'auto') return;
+    const b = box.getBoundingClientRect(), r = row.getBoundingClientRect();
+    if (r.top < b.top + 40 || r.bottom > b.bottom) box.scrollTop += r.top - b.top - box.clientHeight / 2;
+  }, [id]);
   return ref;
 }
 const rowGo = (href) => (e) => { if (!e.target.closest('a,button')) location.hash = href; };
@@ -1468,18 +1548,18 @@ function Products({ c, id, mode }) {
     const packs = c.packs.filter((v) => v.productId === p.id), pcts = packs.map((v) => c.pack(v.id, mode)).filter((x) => x.ok).map((x) => x.profitPct);
     return { p, r: c.product(p.id), packs, lo: pcts.length ? Math.min(...pcts) : null, hi: pcts.length ? Math.max(...pcts) : null, missing: packs.length - pcts.length };
   }).sort((a, b) => byName(a.p, b.p)), [c, mode]);
-  const types = [['all', 'All types'], ...Object.entries(TYPES).filter(([k]) => all.some((r) => typeOf(r.p) === k))];
-  const rows = all.filter((r) => (type === 'all' || typeOf(r.p) === type) && has(r.p.name + ' ' + (r.p.subVariety || ''), q));
+  const types = choices(TYPES, new Set(all.map((r) => typeOf(r.p))), 'All types');
+  const rows = all.filter((r) => inGroup(typeOf(r.p), type) && has(r.p.name + ' ' + (r.p.subVariety || ''), q));
   const pick = id && c.getProduct(id) ? id : !id && rows[0] ? rows[0].p.id : id;
   const ref = useDetail(id);
   return html`<${Top} title="Products"><${Find} label="Search products" value=${q} onChange=${setQ} /><${Pick} label="Type" value=${type} options=${types} onChange=${setType} />
       <button type="button" class="btn" disabled=${!rows.length} onClick=${() => setPrinting(rows.map((r) => ({ kind: 'product', id: r.p.id })))}>Print ${rows.length === all.length ? 'all' : 'these ' + rows.length}</button><//>
-    <div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Product</th><th scope="col" class="r">Recipe ₹/kg</th><th scope="col" class="r hide-s">Packs</th><th scope="col" class="r">Profit %, ${mode === 'out' ? 'outstation' : 'local'}</th></tr></thead>
+    <div class="fit"><div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Product</th><th scope="col" class="r">Recipe ₹/kg</th><th scope="col" class="r hide-s">Packs</th><th scope="col" class="r wrap">Profit %, ${mode === 'out' ? 'outstation' : 'local'}</th></tr></thead>
       <tbody>${rows.map(({ p, r, packs, lo, hi, missing }) => html`<tr key=${p.id} class="go" aria-selected=${String(p.id === pick)} onClick=${rowGo('#/products/' + p.id)}><th scope="row"><a href=${'#/products/' + p.id}>${p.name}</a>${r.usingNew && html` <span class="small" style="display:block;color:var(--pri)">This app\u2019s recipe</span>`}</th>
         <td class="r">${r.perKg === null ? html`<${Chip} kind="bad">Missing<//>` : money(r.cost)}</td><td class="r hide-s">${packs.length}</td>
-        <td class="r">${lo === null ? (missing ? html`<${Chip} kind="bad">Missing<//>` : DASH) : html`<span class=${'t-' + c.level(lo)} style="font-weight:600">${pct(lo)}</span>${hi.toFixed(1) !== lo.toFixed(1) && html`<span class="mut"> to ${pct(hi)}</span>`}${missing > 0 && html`<span class="small t-bad" style="display:block">${missing} missing</span>`}`}</td></tr>`)}
+        <td class="r wrap">${lo === null ? (missing ? html`<${Chip} kind="bad">Missing<//>` : DASH) : html`<span class=${'num t-' + c.level(lo)} style="font-weight:600">${pct(lo)}</span>${hi.toFixed(1) !== lo.toFixed(1) && html` <span class="num mut">to ${pct(hi)}</span>`}${missing > 0 && html`<span class="small t-bad" style="display:block">${missing} missing</span>`}`}</td></tr>`)}
       ${!rows.length && html`<tr><td colspan="4" class="empty">No product matches.</td></tr>`}</tbody></table></section>
-      <div class="stack stick" ref=${ref}>${pick && c.getProduct(pick) ? html`<${ProductDetail} key=${pick} c=${c} id=${pick} mode=${mode} onPrint=${() => setPrinting([{ kind: 'product', id: pick }])} />` : html`<div class="card empty">${pick ? 'This product is no longer in the old app.' : 'Choose a product.'}</div>`}</div></div>
+      <div class="stack stick" ref=${ref}>${pick && c.getProduct(pick) ? html`<${ProductDetail} key=${pick} c=${c} id=${pick} mode=${mode} onPrint=${() => setPrinting([{ kind: 'product', id: pick }])} />` : html`<div class="card empty">${pick ? 'This product is no longer in the old app.' : 'Choose a product.'}</div>`}</div></div></div>
     ${printing && html`<${PrintBox} c=${c} items=${printing} onClose=${() => setPrinting(null)} />`}`;
 }
 function ProductDetail({ c, id, mode, onPrint }) {
@@ -1540,11 +1620,11 @@ function SubRecipes({ c, id }) {
   const startNew = () => { if (!fresh) setFresh({ name: '', type: 'blending', lines: [], output: '', rev: 0 }); location.hash = '#/subrecipes/new'; };
   return html`<${Top} title="Sub-recipes"><${Find} label="Search sub-recipes" value=${q} onChange=${setQ} />
       <button type="button" class="btn" disabled=${!rows.length} onClick=${() => setPrinting(rows.map((r) => ({ kind: 'sub', id: r.s.id })))}>Print ${rows.length === all.length ? 'all' : 'these ' + rows.length}</button><button type="button" class="btn pri" onClick=${startNew}>New sub-recipe</button><//>
-    <div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Sub-recipe</th><th scope="col" class="r">₹/kg</th><th scope="col">Made in</th><th scope="col" class="r" title="Products that use it, directly or through another sub-recipe">Used in</th></tr></thead><tbody>
+    <div class="fit"><div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Sub-recipe</th><th scope="col" class="r">₹/kg</th><th scope="col">Made in</th><th scope="col" class="r" title="Products that use it, directly or through another sub-recipe">Used in</th></tr></thead><tbody>
       ${fresh && html`<tr class="go" aria-selected=${String(pick === 'new')} onClick=${rowGo('#/subrecipes/new')}><th scope="row"><a href="#/subrecipes/new">${fresh.name.trim() || 'New sub-recipe'}</a></th><td class="r">${DASH}</td><td><${Chip} kind="warn">Not saved<//></td><td class="r">${DASH}</td></tr>`}
       ${rows.map(({ s, x, own, used }) => html`<tr key=${s.id} class="go" aria-selected=${String(s.id === pick)} onClick=${rowGo('#/subrecipes/' + s.id)}><th scope="row"><a href=${'#/subrecipes/' + s.id}>${s.name}</a></th><td class="r">${x.cost === null ? html`<${Chip} kind="bad">Missing<//>` : money(x.cost)}</td><td>${drafts.has('sub:' + s.id) ? html`<${Chip} kind="warn">Not saved<//>` : own ? html`<span class="num" style="color:var(--pri);font-weight:600">This app</span>` : html`<span class="num mut">Old app</span>`}</td><td class="r">${used}</td></tr>`)}
       ${!rows.length && html`<tr><td colspan="4" class="empty">No sub-recipe matches.</td></tr>`}</tbody></table></section>
-      <div class="stack stick" ref=${ref}>${pick === 'new' ? html`<${SubEdit} key="new" c=${c} id="new" onPrint=${setPrinting} />` : pick && c.getSub(pick) ? (c.isNewSub(pick) ? html`<${SubEdit} key=${pick} c=${c} id=${pick} onPrint=${setPrinting} />` : html`<${SubView} key=${pick} c=${c} id=${pick} onPrint=${setPrinting} />`) : html`<div class="card empty">${pick ? 'This sub-recipe is no longer there.' : 'Choose a sub-recipe, or make a new one.'}</div>`}</div></div>
+      <div class="stack stick" ref=${ref}>${pick === 'new' ? html`<${SubEdit} key="new" c=${c} id="new" onPrint=${setPrinting} />` : pick && c.getSub(pick) ? (c.isNewSub(pick) ? html`<${SubEdit} key=${pick} c=${c} id=${pick} onPrint=${setPrinting} />` : html`<${SubView} key=${pick} c=${c} id=${pick} onPrint=${setPrinting} />`) : html`<div class="card empty">${pick ? 'This sub-recipe is no longer there.' : 'Choose a sub-recipe, or make a new one.'}</div>`}</div></div></div>
     ${printing && html`<${PrintBox} c=${c} items=${printing} onClose=${() => setPrinting(null)} />`}`;
 }
 const UsedIn = ({ c, id }) => {
@@ -1613,7 +1693,7 @@ function Ingredients({ c, id }) {
   const confirm = (field, rid, on, done) => save([{ list: 'settings', id: 'main', patch: (now) => { const m = { ...(now[field] || {}) }; if (on) m[rid] = true; else delete m[rid]; return { [field]: m }; } }], done);
   const r = pick ? c.getRm(pick) : null, state = r && c.check(r), hist = r ? list(r.rateHistory).sort((a, b) => String(b.date).localeCompare(String(a.date))) : [];
   return html`<${Top} title="Ingredients"><${Find} label="Search ingredients" value=${q} onChange=${setQ} /><button type="button" class="pill" style="height:2.5rem;border-radius:.5rem" aria-pressed=${String(only)} onClick=${() => setOnly(!only)}>Only items to check <i>${todo}</i></button><//>
-    <div class="split wide-left"><section class="card tbl"><table class="t low"><thead><tr><th scope="col">Ingredient</th><th scope="col" class="r">Rate ₹/kg</th><th scope="col" class="r">GST</th><th scope="col" class="r hide-s">Rate changed</th><th scope="col" class="r" title="Products that use it, directly or through a sub-recipe">Used in</th></tr></thead><tbody>
+    <div class="fit"><div class="split wide-left"><section class="card tbl"><table class="t low"><thead><tr><th scope="col">Ingredient</th><th scope="col" class="r">Rate ₹/kg</th><th scope="col" class="r">GST</th><th scope="col" class="r hide-s">Rate changed</th><th scope="col" class="r" title="Products that use it, directly or through a sub-recipe">Used in</th></tr></thead><tbody>
       ${rows.map(({ r: i, todo: t, used, when }) => html`<tr key=${i.id} class="go" aria-selected=${String(i.id === pick)} onClick=${rowGo('#/ingredients/' + i.id)}><th scope="row"><a href=${'#/ingredients/' + i.id}>${i.name}</a></th>
         <td class="r">${t === 'rate' ? html`<${Chip} kind="bad">No rate<//>` : money(num(i.currentRate))}</td>
         <td class="r">${t === 'gst' ? html`${only && html`<button type="button" class="link small" style="margin-right:.625rem" disabled=${busy} onClick=${() => confirm('zeroGstOk', i.id, true, i.name + ': 0% confirmed')}>0% is right</button>`}<${Chip} kind="warn">0% · check<//>` : tidy(num(i.taxPct)) + '%'}</td>
@@ -1626,7 +1706,7 @@ function Ingredients({ c, id }) {
           ${!(num(r.taxPct) > 0) && c.set.zeroGstOk[r.id] && html`<p class="small mut" style="margin-top:.75rem">0% GST confirmed. <button type="button" class="link quiet" disabled=${busy} onClick=${() => confirm('zeroGstOk', r.id, false, 'Marked to check again')}>Check again</button></p>`}
           ${!(num(r.currentRate) > 0) && c.set.zeroRateOk[r.id] && html`<p class="small mut" style="margin-top:.75rem">Marked as free. <button type="button" class="link quiet" disabled=${busy} onClick=${() => confirm('zeroRateOk', r.id, false, 'Marked as missing again')}>Undo</button></p>`}</section>
         <section class="card pad"><h2>Rate history</h2><div style="margin-top:.25rem">${hist.length ? hist.slice(0, 12).map((h, i) => html`<${Line} key=${i} label=${dateText(h.date)} value=${money(num(h.rate))} />`) : html`<p class="mut" style="margin-top:.25rem">No earlier rates.</p>`}</div></section>
-        <${UsedIn} c=${c} id=${r.id} />`}</div></div>`;
+        <${UsedIn} c=${c} id=${r.id} />`}</div></div></div>`;
 }
 
 /* =====================================================================
@@ -1639,33 +1719,40 @@ function signed(s) { // like typed(), but a minus is allowed
   return n === '' ? '' : t.startsWith('-') ? -n : n;
 }
 function WhatIf({ c, input, mode, setMode }) {
-  const [rates, setRates] = useKept('what.rates', []), [scheme, setScheme] = useKept('what.scheme', ''), [freight, setFreight] = useKept('what.freight', ''), [every, setEvery] = useKept('what.every', false);
+  const [rates, setRates] = useKept('what.rates', []), [scheme, setScheme] = useKept('what.scheme', ''), [freight, setFreight] = useKept('what.freight', ''), [every, setEvery] = useKept('what.every', null);
+  const f = usePackFilter(c, 'what'), justAdded = useRef('');
   const sN = signed(scheme), fN = signed(freight);
   const good = {};
   rates.forEach((r) => { const n = typed(r.to); if (n > 0) good[r.id] = n; });
   const mark = JSON.stringify([good, sN || 0, fN || 0]);
   const c2 = useMemo(() => Costing.create({ ...input, whatIf: { rates: good, scheme: sN || 0, freight: fN || 0 } }), [input, mark]);
-  const rows = useMemo(() => c.packs.map((v) => { const a = c.pack(v.id, mode), b = c2.pack(v.id, mode); return { v, a, b, name: packName(c, v), diff: a.ok && b.ok ? b.profit - a.profit : null }; }), [c, c2, mode]);
+  const all = useMemo(() => c.packs.map((v) => { const a = c.pack(v.id, mode), b = c2.pack(v.id, mode); return { v, a, b, name: packName(c, v), diff: a.ok && b.ok ? b.profit - a.profit : null }; }), [c, c2, mode]);
+  const rows = all.filter((r) => f.match(r.v)), unchanged = every === null ? f.on : every; // a search or a filter also shows packs that do not change, until the button says otherwise
   const moved = rows.filter((r) => r.diff !== null && Math.abs(r.diff) >= 0.005), hidden = rows.filter((r) => r.diff === null).length;
-  const shown = (every ? rows.filter((r) => r.diff !== null) : moved).sort((a, b) => a.diff - b.diff || byName(a, b));
+  const shown = (unchanged ? rows.filter((r) => r.diff !== null) : moved).sort((a, b) => a.diff - b.diff || byName(a, b));
   const toLoss = moved.filter((r) => c.level(r.a.profitPct) !== 'bad' && c.level(r.b.profitPct) === 'bad').length;
   const any = rates.length || scheme || freight, left = c.rms.filter((r) => !rates.some((x) => x.id === r.id)).sort(byName);
-  return html`<${Top} title="What-if"><${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><button type="button" class="btn" disabled=${!any} onClick=${() => { setRates([]); setScheme(''); setFreight(''); }}>Clear all</button><//>
-    <div class="split ctl"><div class="stack stick">
+  const n = moved.length, of = rows.length, noFigures = of > 0 && hidden === of;
+  const result = noFigures ? 'No figures' : !f.on ? (n ? plural(n, 'pack changes', 'packs change') : 'No pack changes') : of === 1 ? (n ? 'This pack changes' : 'This pack does not change') : n === of ? 'All ' + of + ' of these packs change' : n ? n + ' of these ' + of + (n === 1 ? ' packs changes' : ' packs change') : 'None of these ' + of + ' packs change';
+  const nothing = !c.packs.length ? 'There are no packs in the old app yet.' : !of ? 'No pack matches.' : noFigures ? 'Data is missing for ' + (of === 1 ? 'this pack' : 'these packs') + ', so there is no profit to show.' : any ? 'None of ' + (f.on ? 'these' : 'the') + ' packs use what you changed.' : 'Nothing changed yet.';
+  // After an ingredient is chosen, its new rate can be typed straight away. "Layout" effect: the cursor moves before the next key arrives, so no digit is lost.
+  useLayoutEffect(() => { const e = justAdded.current && document.getElementById('rate-' + justAdded.current); justAdded.current = ''; if (e) e.focus(); }, [rates.length]);
+  return html`<${Top} title="What-if">${f.find}<${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><button type="button" class="btn" disabled=${!any} onClick=${() => { setRates([]); setScheme(''); setFreight(''); }}>Clear all</button><//>
+    <div class="fit"><div class="split ctl"><div class="stack stick">
       <section class="card pad"><h2>If these rates change</h2><div style="margin-top:.375rem">
         ${rates.map((x, i) => { const r = c.getRm(x.id); if (!r) return null; const n = typed(x.to), was = num(r.currentRate), ch = n > 0 && was > 0 ? ((n - was) / was) * 100 : null; return html`<div class="line" key=${x.id} style="align-items:center"><span>${r.name}<span class="small mut num">now ${RS + price(was)}${ch !== null && Math.abs(ch) >= 0.05 ? ', ' + (ch > 0 ? '+' : MINUS) + Math.abs(ch).toFixed(1) + '%' : ''}</span></span>
-          <span class="row" style="gap:.25rem;flex-wrap:nowrap"><${Num} low style="width:5.5rem" aria-label=${'New rate of ' + r.name} placeholder="₹/kg" value=${x.to} wrong=${x.to !== '' && !(n > 0)} onChange=${(to) => setRates(rates.map((y, k) => (k === i ? { ...y, to } : y)))} /><button type="button" class="x" aria-label=${'Remove ' + r.name} onClick=${() => setRates(rates.filter((_, k) => k !== i))}>\u00d7</button></span></div>`; })}
-        <select class="inp" style="width:100%;margin-top:.625rem" aria-label="Add an ingredient" value="" onChange=${(e) => { if (e.target.value) setRates([...rates, { id: e.target.value, to: '' }]); e.target.value = ''; }}><option value="">Add an ingredient</option>${left.map((r) => html`<option key=${r.id} value=${r.id}>${r.name + ' (' + RS + price(num(r.currentRate)) + ')'}</option>`)}</select></div></section>
+          <span class="row" style="gap:.25rem;flex-wrap:nowrap"><${Num} low id=${'rate-' + x.id} style="width:5.5rem" aria-label=${'New rate of ' + r.name} placeholder="₹/kg" value=${x.to} wrong=${x.to !== '' && !(n > 0)} onChange=${(to) => setRates(rates.map((y, k) => (k === i ? { ...y, to } : y)))} /><button type="button" class="x" aria-label=${'Remove ' + r.name} onClick=${() => setRates(rates.filter((_, k) => k !== i))}>\u00d7</button></span></div>`; })}
+        <div style="margin-top:.625rem"><${AddBySearch} label="Search ingredients" empty="No ingredient matches." items=${left.map((r) => ({ id: r.id, name: r.name, note: RS + price(num(r.currentRate)) }))} onPick=${(r) => { justAdded.current = r.id; setRates([...rates, { id: r.id, to: '' }]); }} /></div></div></section>
       <section class="card pad"><h2>For every bori, bag and box</h2><div>
         <label class="field"><span>Extra scheme</span><span class="unit"><${Num} value=${scheme} wrong=${Number.isNaN(sN)} onChange=${setScheme} /><span>₹</span></span></label>
         <label class="field"><span>Extra freight</span><span class="unit"><${Num} value=${freight} wrong=${Number.isNaN(fN)} onChange=${setFreight} /><span>₹</span></span></label></div><p class="small mut">Put a minus sign for less. Nothing on this page is saved.</p></section></div>
-      <div class="stack"><div class="row" style="min-height:2.125rem">${any ? html`<strong>${moved.length ? plural(moved.length, 'pack changes', 'packs change') : 'No pack changes'}</strong>${toLoss > 0 && html`<${Chip} kind="bad">${plural(toLoss, 'goes', 'go')} into loss<//>`}` : html`<span class="mut">Change a rate, the scheme or the freight to see the effect on every pack.</span>`}<div class="grow"></div>
-          <button type="button" class="pill" aria-pressed=${String(every)} onClick=${() => setEvery(!every)}>Show every pack</button></div>
+      <div class="stack"><div class="row">${f.bar}<div class="grow"></div><button type="button" class="pill" aria-pressed=${String(unchanged)} onClick=${() => setEvery(!unchanged)}>Show unchanged packs</button></div>
+        <div class="row" style="min-height:1.75rem">${any && of ? html`<strong>${result}</strong>${toLoss > 0 && html`<${Chip} kind="bad">${plural(toLoss, 'goes', 'go')} into loss<//>`}` : !any && html`<span class="mut">Change a rate, the scheme or the freight to see the effect on ${f.on ? 'these packs' : 'every pack'}.</span>`}</div>
         <section class="card tbl"><table class="t"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">Profit % now</th><th scope="col" class="r">Then</th><th scope="col" class="r">Change ₹</th><th scope="col" class="r hide-s">Price now ₹</th><th scope="col" class="r" title="The price that keeps the same profit % as now">Price to keep % ₹</th></tr></thead><tbody>
           ${shown.map((r) => html`<tr key=${r.v.id} class="go" onClick=${rowGo('#/pack/' + r.v.id)}><th scope="row"><a href=${'#/pack/' + r.v.id}>${r.name}</a> <span class="small">${packDetail(r.v)}</span></th><td class="r"><${Flag} x=${r.a} /><${Pct} c=${c} v=${r.a.profitPct} /></td><td class="r"><${Flag} x=${r.b} /><${Pct} c=${c} v=${r.b.profitPct} /></td><td class=${'r' + (r.diff < 0 ? ' t-bad' : r.diff > 0 ? ' t-ok' : '')} style="font-weight:600">${r.diff > 0 ? '+' : ''}${money(r.diff)}</td><td class="r mut hide-s">${price(r.a.price)}</td><td class="r">${money(r.b.priceFor(r.a.profitPct))}</td></tr>`)}
-          ${!shown.length && html`<tr><td colspan="6" class="empty">${any ? 'None of the packs use what you changed.' : 'Nothing changed yet.'}</td></tr>`}</tbody></table></section>
+          ${!shown.length && html`<tr><td colspan="6" class="empty">${nothing} ${f.on && (!of || noFigures) && html`<button type="button" class="link" onClick=${f.clear}>Show all packs</button>`}</td></tr>`}</tbody></table></section>
         ${shown.some((r) => r.a.onlyWithGst || r.b.onlyWithGst) && html`<p class="small mut"><span class="flag" aria-hidden="true">!</span>means a loss if the GST to claim never comes back.</p>`}
-        ${hidden > 0 && html`<p class="small mut">${plural(hidden, 'pack is', 'packs are')} left out because of missing data.</p>`}</div></div>`;
+        ${hidden > 0 && !noFigures && html`<p class="small mut">${plural(hidden, 'pack is', 'packs are')} left out because of missing data.</p>`}</div></div></div>`;
 }
 
 /* ---------- settings ---------- */
