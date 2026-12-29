@@ -8,6 +8,7 @@
 <!--
   New Costing app, trial version. A separate file from maruti_costing.html, which it does not change.
   It reads the old app's lists live and saves only to its own lists (names starting with new_).
+  Version 2, 29 Dec 2026: profit = selling price without GST - cost. The GST to claim or to pay has its own field.
   Parts: 1 calculations, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 8 recipe sheets, 9 frame.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -113,8 +114,20 @@ main{min-width:0;padding:1rem 1.5rem 1.25rem;display:flex;flex-direction:column;
 .box .fig small{font-size:.9375rem;font-weight:600}
 .box .fig.main{font-size:1.625rem;font-weight:700}
 .box .fig.main small{font-size:1.0625rem}
+.box.gst{display:block;margin-top:.625rem;background:none;border:1px solid var(--line)}
+.box.gst>div{display:flex;justify-content:space-between;align-items:baseline;gap:.75rem}
+.box.gst p{margin-top:.25rem}
+.flag{display:inline-block;width:1.125rem;height:1.125rem;margin-right:.375rem;border-radius:50%;background:var(--bad);color:var(--card);font-size:.75rem;font-weight:700;line-height:1.125rem;text-align:center}
+.pill .flag{margin-right:0}
 .big-n{font-size:1.625rem;font-weight:700;line-height:1.15}
 .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(20rem,100%),1fr));gap:.875rem;align-items:start}
+/* With room for only two columns (two windows side by side), the third column becomes a row below them, so no space stays empty */
+.fit{container-type:inline-size}
+@container (min-width:40.875rem) and (max-width:61.74rem){
+  .grid3>.stack:last-child{grid-column:1/-1;flex-flow:row wrap}
+  .grid3>.stack:last-child>.card{flex:1 1 18rem}
+  .grid3>.stack:last-child>p{flex:1 0 100%}
+}
 .split{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:.875rem;align-items:start}
 .split.wide-left{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .split.ctl{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}
@@ -135,7 +148,7 @@ fieldset.lock.stack{display:flex}
 .t tbody th{font-weight:600}
 .t tbody th .small{font-weight:400;color:var(--mut)}
 .t tbody td,.t tbody th{height:2.75rem}
-.t .first{width:31%}
+.t .first{width:34%}
 .t.low tbody td,.t.low tbody th{height:2.375rem}
 .t tbody tr:last-child>*{border-bottom:0}
 .t tr.go{cursor:pointer}
@@ -263,14 +276,14 @@ dialog::backdrop{background:rgba(10,18,34,.5)}
    net = S / 1.05            out = GST inside the price = S - net
    C   = cost at base rates: ingredients, overheads, laminate, bags or carton, toys, freight
    I   = GST paid on that unit's purchases
-   left = GST credit this unit cannot use = I - out, never below zero
 
-   Safe profit  = net - C - left                  (for setting prices)
-   Actual gain  = S - C - I   while GST credit is piling up
-                = net - C     when GST is being paid in cash
+   Profit       = net - C          purchase GST is not a cost here, because it is set off or claimed back
+   GST          = out - I          above zero: to pay. Below zero: to claim, because this unit cannot use all its credit
+   Without it   = profit - the GST to claim          what is left if that money never comes back
    Price to charge for a profit of m% on cost:
-                  X = C x (1 + m%),  price = X + the higher of (5% of X) and I,  plus scheme
-   "Refund expected" in Settings softens the left-over credit in all three.
+                  X = C x (1 + m%),  price = X x 1.05 + scheme
+                  safe price = X + the higher of (5% of X) and I, + scheme     covers GST that never comes back, too
+   When Settings says that the credit gets used up every month, nothing is lost: "without it" is the profit itself.
    ===================================================================== */
 const Costing = (function () {
   'use strict';
@@ -284,12 +297,11 @@ const Costing = (function () {
     snackWage: '',         // Rs per kg for snacks (only with 'pack')
     wasteProduct: 0,       // % of finished product lost after the batch is weighed
     wasteFilm: 0,          // % of laminate lost
-    gst: 'piling',         // 'piling' = credit keeps growing. 'cash' = GST is paid in cash.
-    refund: 0,             // % of left-over credit expected back
+    gst: 'piling',         // 'piling' = credit keeps growing, so GST to claim may never come back. 'cash' = it gets used up.
     toyGst: '',            // GST % on toys
     freightGstLocal: '',   // GST % he pays himself on local freight (reverse charge)
     freightGstOut: '',     // the same on outstation freight
-    lossBelow: 0,          // safe profit % below this is red
+    lossBelow: 0,          // profit % below this is red
     thinBelow: 6,          // below this is amber, from here up is green
     zeroGstOk: {},         // ingredient id -> true: 0% GST has been checked
     zeroRateOk: {},        // ingredient id -> true: it really costs nothing (water)
@@ -392,8 +404,7 @@ const Costing = (function () {
     const overhead = input.overhead || null;
 
     const wasteP = percent(set.wasteProduct, 100), wasteF = percent(set.wasteFilm, 100);
-    const refundPct = percent(set.refund, 100.0001);
-    const keep = 1 - (refundPct === null ? 0 : refundPct) / 100; // share of left-over credit that is lost
+    const mayBeLost = set.gst !== 'cash'; // can GST to claim be lost?
 
     /* ----- ingredients and recipes ----- */
     const subMemo = new Map(), prodMemo = new Map();
@@ -584,7 +595,7 @@ const Costing = (function () {
       const freight = Math.max(0, freightOf(v, mode) + num(what.freight));
       if (!(freightTyped > 0)) notes.push('Freight is blank, so \u20B9' + (mode === 'out' ? 60 : 40) + ' is used, as in the old app.');
       const freightGst = percent(mode === 'out' ? set.freightGstOut : set.freightGstLocal, 100);
-      if (toyGst === null || freightGst === null || refundPct === null) faults.push({ text: 'A GST % in Settings cannot be used', go: '#/settings' });
+      if (toyGst === null || freightGst === null) faults.push({ text: 'A GST % in Settings cannot be used', go: '#/settings' });
 
       // Packing wages, only when labour is counted by pack.
       let wage = 0;
@@ -608,23 +619,22 @@ const Costing = (function () {
 
       const res = {
         id, ok, costOk, faults: unique(faults), alerts: prod ? alertsOf(prod.id) : [], gstNotChecked: prod ? gstNotChecked(prod.id) : [], notes, none, noFilm, box, perInner, innerBags, pouches, kg, fillKg, mode,
-        product: p, works: w, film, packing, toys, freight, wage, cost, credit, price: mrp, scheme, net: null, gstOut: null, left: null, safe: null, safePct: null, gain: null, gainPct: null, netGst: null,
+        product: p, works: w, film, packing, toys, freight, wage, cost, credit, price: mrp, scheme, net: null, gstOut: null, profit: null, profitPct: null, netGst: null, claim: null, without: null, onlyWithGst: false,
         creditParts: costOk ? { product: p.gstPerKg * kg, film: filmGst * pouches, packing: packingGst, toys: (toys * (toyGst || 0)) / 100, freight: (freight * (freightGst || 0)) / 100 } : null,
-        // Selling price (GST inside) that leaves m% safe profit on cost.
-        priceFor(m) {
+        // Selling price (GST inside) that leaves m% profit on cost. With safe = true it leaves that much even if the GST to claim never comes back.
+        priceFor(m, safe) {
           if (!costOk) return null;
-          const g = GST.sale / 100, want = cost * (1 + num(m) / 100);
-          return Math.max(want * (1 + g), ((1 + g) * (want + keep * credit)) / (1 + keep * g)) + scheme;
+          const want = cost * (1 + num(m) / 100), usual = want * (1 + GST.sale / 100);
+          return (safe && mayBeLost ? Math.max(usual, want + credit) : usual) + scheme;
         },
       };
       if (ok) {
         const net = S1 / (1 + GST.sale / 100), gstOut = S1 - net;
-        const left = Math.max(0, credit - gstOut);
-        const safe = net - cost - keep * left;
-        const gain = set.gst === 'cash' ? net - cost : S1 - cost - credit + (1 - keep) * (credit - gstOut);
-        Object.assign(res, { net, gstOut, left, safe, safePct: (safe / cost) * 100, gain, gainPct: (gain / cost) * 100, netGst: gstOut - credit });
+        const profit = net - cost, claim = Math.max(0, credit - gstOut), without = mayBeLost ? profit - claim : profit;
+        const paise = (x) => Math.round(x * 100);
+        Object.assign(res, { net, gstOut, profit, profitPct: (profit / cost) * 100, netGst: gstOut - credit, claim, without, onlyWithGst: paise(profit) >= 0 && paise(without) < 0 });
         // Nobody in this trade earns or loses this much. It is nearly always a wrong weight, count or rate.
-        if (res.safePct > 50 || res.safePct < -40) res.alerts = [...res.alerts, { text: 'A ' + (safe > 0 ? 'profit' : 'loss') + ' of ' + Math.abs(res.safePct).toFixed(0) + '% is hardly possible. Check the weight, pouch count, rates and price of this pack in the old app', go }];
+        if (res.profitPct > 50 || res.profitPct < -40) res.alerts = [...res.alerts, { text: 'A ' + (profit > 0 ? 'profit' : 'loss') + ' of ' + Math.abs(res.profitPct).toFixed(0) + '% is hardly possible. Check the weight, pouch count, rates and price of this pack in the old app', go }];
       }
       return res;
     }
@@ -1092,6 +1102,8 @@ function money(x, d = 2) {
   return (x < 0 && n > 0 ? MINUS : '') + n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 const price = (x) => money(x, Number.isInteger(x) ? 0 : 2);
+const below0 = (x) => money(x).startsWith(MINUS);                              // after rounding, so -0.001 is not a loss
+const rupees = (x) => (below0(x) ? MINUS : '') + RS + money(Math.abs(x));
 function pct(x) {
   if (x === null || x === undefined || !Number.isFinite(x)) return DASH;
   const n = Math.abs(x).toFixed(1);
@@ -1208,6 +1220,8 @@ const PATHS = {
 const Icon = ({ n }) => html`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d=${PATHS[n]} /></svg>`;
 const Chip = ({ kind = '', children }) => html`<span class=${'chip ' + kind}>${children}</span>`;
 const Pct = ({ c, v }) => (v === null || v === undefined ? html`<span class="mut">${DASH}</span>` : html`<span class=${'chip pct ' + c.level(v)}>${pct(v)}</span>`);
+// The small red mark: this pack makes a profit only if the GST to claim really comes back.
+const Flag = ({ x }) => { const t = x.onlyWithGst && 'Loss of ' + rupees(-x.without) + ' if the GST to claim never comes back'; return t && html`<span class="flag" role="img" aria-label=${t} title=${t}>!</span>`; };
 const Find = ({ value, onChange, label }) => html`<label class="find"><${Icon} n="find" /><input type="search" aria-label=${label} placeholder=${label} value=${value} onInput=${(e) => onChange(e.target.value)} /></label>`;
 const Seg = ({ label, value, options, onChange, disabled }) => html`<div class="seg" role="group" aria-label=${label}>${options.map(([v, t]) => html`<button type="button" key=${v} disabled=${disabled} aria-pressed=${String(v === value)} onClick=${() => v !== value && onChange(v)}>${t}</button>`)}</div>`;
 const Pick = ({ label, value, options, onChange }) => html`<label class="pick">${label}<select value=${value} onChange=${(e) => onChange(e.target.value)}>${options.map(([v, t]) => html`<option key=${v} value=${v}>${t}</option>`)}</select></label>`;
@@ -1295,21 +1309,22 @@ function AllPacks({ c, mode, setMode }) {
   const [q, setQ] = useKept('packs.q', ''), [only, setOnly] = useKept('packs.only', 'all'), [group, setGroup] = useKept('packs.group', 'none'), [sort, setSort] = useKept('packs.sort', 'low');
   const all = useMemo(() => c.packs.map((v) => {
     const x = c.pack(v.id, mode), p = c.getProduct(v.productId);
-    return { v, x, old: c.old(v.id, mode), p, name: packName(c, v), level: x.ok ? c.level(x.safePct) : 'missing' };
+    return { v, x, old: c.old(v.id, mode), p, name: packName(c, v), level: x.ok ? c.level(x.profitPct) : 'missing' };
   }), [c, mode]);
-  const missing = all.filter((r) => r.level === 'missing'), doubt = all.filter((r) => r.x.alerts.length);
+  const missing = all.filter((r) => r.level === 'missing'), doubt = all.filter((r) => r.x.alerts.length), risk = all.filter((r) => r.x.onlyWithGst).length;
   const gstOpen = useMemo(() => c.rms.filter((r) => c.check(r) === 'gst' && c.reach(r.id).products.length).length, [c]);
   const count = (l) => all.filter((r) => r.level === l).length;
   const thin = tidy(num(c.set.thinBelow)) + '%';
   const pills = [['all', 'All', all.length], ['bad', 'Loss', count('bad')], ['warn', 'Below ' + thin, count('warn')], ['ok', thin + ' and above', count('ok')], ['missing', 'Missing data', missing.length]];
+  if (risk || only === 'risk') pills.splice(2, 0, ['risk', html`<span class="flag" aria-hidden="true">!</span>Loss without refund`, risk]);
   if (doubt.length || only === 'doubt') pills.push(['doubt', 'To check', doubt.length]);
 
-  const gap = (r) => (r.x.ok && r.old ? r.old.pct - r.x.safePct : -Infinity);
+  const gap = (r) => (r.x.ok && r.old ? r.old.pct - r.x.profitPct : -Infinity);
   const order = {
-    low: (a, b) => a.x.safePct - b.x.safePct, high: (a, b) => b.x.safePct - a.x.safePct, gap: (a, b) => gap(b) - gap(a), mrp: (a, b) => num(a.v.mrp) - num(b.v.mrp), name: () => 0,
+    low: (a, b) => a.x.profitPct - b.x.profitPct, high: (a, b) => b.x.profitPct - a.x.profitPct, gap: (a, b) => gap(b) - gap(a), mrp: (a, b) => num(a.v.mrp) - num(b.v.mrp), name: () => 0,
   }[sort];
   const byProfit = sort === 'low' || sort === 'high' || sort === 'gap';
-  const rows = all.filter((r) => (only === 'all' || (only === 'doubt' ? r.x.alerts.length : r.level === only)) && has(r.name + ' ' + packDetail(r.v) + ' ' + ((r.p || {}).subVariety || ''), q))
+  const rows = all.filter((r) => (only === 'all' || (only === 'doubt' ? r.x.alerts.length : only === 'risk' ? r.x.onlyWithGst : r.level === only)) && has(r.name + ' ' + packDetail(r.v) + ' ' + ((r.p || {}).subVariety || ''), q))
     .sort((a, b) => (byProfit && a.x.ok !== b.x.ok ? (a.x.ok ? -1 : 1) : (byProfit && !a.x.ok ? 0 : order(a, b)) || byName(a, b) || num(a.v.fillWeightG) - num(b.v.fillWeightG)));
 
   const groups = [];
@@ -1329,23 +1344,23 @@ function AllPacks({ c, mode, setMode }) {
   const line = (r) => html`<tr key=${r.v.id} class="go" onClick=${(e) => { if (!e.target.closest('a')) location.hash = '#/pack/' + r.v.id; }}>
     <th scope="row"><a href=${'#/pack/' + r.v.id}>${r.name}</a> <span class="small">${packDetail(r.v)}</span>${r.x.alerts.length > 0 && html` <span class="chip warn" title=${r.x.alerts.map((a) => a.text).join('. ')}>Check</span>`}</th>
     <td class="r hide-s">${money(r.x.cost)}</td><td class="r">${price(num(r.v.sellingPricePerUnit) - num(r.v.scheme))}</td>
-    ${r.x.ok ? html`<td class=${'r t-' + r.level} style="font-weight:600">${money(r.x.safe)}</td><td class="r"><${Pct} c=${c} v=${r.x.safePct} /></td><td class="r hide-s">${money(r.x.gain)}</td>`
-      : html`<td class="r" colspan="2"><span class="chip bad" title=${r.x.faults.map((f) => f.text).join('. ')}>${r.x.faults[0].text}${r.x.faults.length > 1 ? ' +' + (r.x.faults.length - 1) : ''}</span></td><td class="r mut hide-s">${DASH}</td>`}
-    <td class="r mut hide-s">${r.old ? pct(r.old.pct) : DASH}</td>
-    <td class="r mut hide-s">${r.x.ok ? (r.x.netGst < 0 ? money(-r.x.netGst) + ' left' : money(r.x.netGst)) : DASH}</td></tr>`;
+    ${r.x.ok ? html`<td class=${'r t-' + r.level} style="font-weight:600"><${Flag} x=${r.x} />${money(r.x.profit)}</td><td class="r"><${Pct} c=${c} v=${r.x.profitPct} /></td>`
+      : html`<td class="r" colspan="2"><span class="chip bad" title=${r.x.faults.map((f) => f.text).join('. ')}>${r.x.faults[0].text}${r.x.faults.length > 1 ? ' +' + (r.x.faults.length - 1) : ''}</span></td>`}
+    <td class="r hide-s">${r.x.ok ? html`${money(Math.abs(r.x.netGst))} <span class="mut">${below0(r.x.netGst) ? 'to claim' : 'to pay'}</span>` : DASH}</td>
+    <td class="r mut hide-s">${r.old ? pct(r.old.pct) : DASH}</td></tr>`;
 
   return html`<${Top} title="All packs"><${Find} label="Search packs" value=${q} onChange=${setQ} /><${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><//>
     ${missing.length === 1 && html`<div class="note bad"><span><strong>${missing[0].name}</strong>: ${missing[0].x.faults.map((f) => f.text).join('. ')}. Its profit is hidden.</span><a class="btn" href=${'#/pack/' + missing[0].v.id}>Open pack</a></div>`}
     ${missing.length > 1 && html`<div class="note bad"><span><strong>${missing.length} packs have missing data</strong>, so their profit is hidden.</span>${only !== 'missing' && html`<button type="button" class="btn" onClick=${() => setOnly('missing')}>Show them</button>`}</div>`}
     ${c.noOverheads && html`<div class="note warn"><span><strong>Overheads are ₹0 per kg in the old app.</strong> If that is not right, every profit here is too high.</span></div>`}
     ${doubt.length > 0 && only !== 'doubt' && html`<div class="note warn"><span>${doubt.length === 1 ? html`<strong>${doubt[0].name}</strong>: ${doubt[0].x.alerts.map((a) => a.text).join('. ')}.` : html`<strong>${doubt.length} packs need a check.</strong> Their profit is shown, but it may be wrong.`}</span>${doubt.length === 1 ? html`<a class="btn" href=${'#/pack/' + doubt[0].v.id}>Open pack</a>` : html`<button type="button" class="btn" onClick=${() => setOnly('doubt')}>Show them</button>`}</div>`}
-    ${gstOpen > 0 && html`<div class="note warn"><span>${plural(gstOpen, 'ingredient in use has', 'ingredients in use have')} 0% GST that nobody has checked yet. The profit can change once they are checked.</span><button type="button" class="btn" onClick=${() => { kept['rm.only'] = true; location.hash = '#/ingredients'; }}>Check them</button></div>`}
+    ${gstOpen > 0 && html`<div class="note warn"><span>${plural(gstOpen, 'ingredient in use has', 'ingredients in use have')} 0% GST that nobody has checked yet. The GST to claim or pay can change once they are checked.</span><button type="button" class="btn" onClick=${() => { kept['rm.only'] = true; location.hash = '#/ingredients'; }}>Check them</button></div>`}
     <div class="row"><div class="pills">${pills.map(([k, t, n]) => html`<button type="button" key=${k} class="pill" aria-pressed=${String(only === k)} onClick=${() => setOnly(k)}>${t} <i>${n}</i></button>`)}</div>
-      <div class="grow"></div><${Pick} label="Group by" value=${group} options=${GROUPS} onChange=${setGroup} /><${Pick} label="Sort" value=${sort} options=${SORTS} onChange=${setSort} /></div>
-    <div class="card tbl"><table class="t"><thead><tr><th scope="col" class="first">Pack</th><th scope="col" class="r hide-s">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Safe profit ₹</th><th scope="col" class="r">Safe %</th><th scope="col" class="r hide-s">Actual gain ₹</th><th scope="col" class="r hide-s">Old app %</th><th scope="col" class="r hide-s">Net GST ₹</th></tr></thead>
-      ${groups.map((g) => html`<tbody key=${g.key}>${g.title && html`<tr class="grp"><th scope="colgroup" colspan="8">${g.title} · ${plural(g.rows.length, 'pack')}</th></tr>`}${g.rows.map(line)}</tbody>`)}
-      ${rows.length === 0 && html`<tbody><tr><td colspan="8" class="empty">${all.length ? 'No pack matches.' : 'There are no packs in the old app yet.'} ${all.length > 0 && html`<button type="button" class="link" onClick=${() => { setQ(''); setOnly('all'); }}>Show all packs</button>`}</td></tr></tbody>`}</table></div>
-    <p class="small mut"><strong>Safe profit</strong> is for setting prices. <strong>Actual gain</strong> is what you keep ${c.set.gst === 'cash' ? 'when GST is paid in cash' : 'while GST credit is piling up'}. Price is after scheme and includes GST. \u201cLeft\u201d means GST credit that this pack cannot use.</p>`;
+      <div class="row" style="margin-left:auto"><${Pick} label="Group by" value=${group} options=${GROUPS} onChange=${setGroup} /><${Pick} label="Sort" value=${sort} options=${SORTS} onChange=${setSort} /></div></div>
+    <div class="card tbl"><table class="t"><thead><tr><th scope="col" class="first">Pack</th><th scope="col" class="r hide-s">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Profit ₹</th><th scope="col" class="r">Profit %</th><th scope="col" class="r hide-s">GST ₹</th><th scope="col" class="r hide-s">Old app %</th></tr></thead>
+      ${groups.map((g) => html`<tbody key=${g.key}>${g.title && html`<tr class="grp"><th scope="colgroup" colspan="7">${g.title} · ${plural(g.rows.length, 'pack')}</th></tr>`}${g.rows.map(line)}</tbody>`)}
+      ${rows.length === 0 && html`<tbody><tr><td colspan="7" class="empty">${all.length ? 'No pack matches.' : 'There are no packs in the old app yet.'} ${all.length > 0 && html`<button type="button" class="link" onClick=${() => { setQ(''); setOnly('all'); }}>Show all packs</button>`}</td></tr></tbody>`}</table></div>
+    <p class="small mut">Profit is the price without GST, minus the cost. Price is after scheme and includes GST. The GST is approximate and already counted in the profit.${risk > 0 && html` <span class="flag" aria-hidden="true" style="margin-left:.25rem">!</span>means a loss if the GST to claim never comes back.`}</p>`;
 }
 
 /* ---------- one pack ---------- */
@@ -1365,9 +1380,9 @@ function PackPage({ c, id, mode, setMode }) {
   const setNone = (k, on) => setExtra((now) => { const n = { ...(now.none || {}) }; if (on) n[k] = mark; else delete n[k]; return { none: n }; }, on ? 'Saved. No ' + NONE_WORDS[k] + ' on this pack.' : 'Saved');
   const undo = (k) => html` <button type="button" class="link quiet small" disabled=${busy} onClick=${() => setNone(k, false)}>Undo</button>`;
 
-  const m = typed(want), mOk = m === '' || (m >= 0 && m <= 1000), sell = x.costOk && mOk && m !== '' ? x.priceFor(m) : null, diff = sell === null ? null : sell - num(v.sellingPricePerUnit);
+  const m = typed(want), mOk = m === '' || (m >= 0 && m <= 1000), sell = x.costOk && mOk && m !== '' ? x.priceFor(m) : null, sure = sell === null ? null : x.priceFor(m, true), diff = sell === null ? null : sell - num(v.sellingPricePerUnit);
   const kg = kgText(x.kg), pcs = tidy(x.pouches), miss = html`<${Chip} kind="bad">Missing<//>`;
-  const byPack = c.set.labour === 'pack';
+  const byPack = c.set.labour === 'pack', claims = x.ok && below0(x.netGst);
 
   return html`<${Top} title=${packName(c, v)} back="#/packs">
       <${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} />${p && html`<button type="button" class="btn" onClick=${() => setPrinting(true)}>Print recipe</button>`}<//>
@@ -1377,7 +1392,7 @@ function PackPage({ c, id, mode, setMode }) {
       ${f.go && f.go !== '#/pack/' + id && html`<a class="btn" href=${f.go}>Open</a>`}</div>`)}
     ${x.alerts.map((f) => html`<div class="note warn" key=${f.text}><span>${f.text}.${f.go === '#/pack/' + id ? '' : ' The profit below may be wrong.'}</span>${f.go !== '#/pack/' + id && html`<a class="btn" href=${f.go}>Open</a>`}</div>`)}
     ${c.noOverheads && html`<div class="note warn"><span>Overheads are ₹0 per kg in the old app. If that is not right, the profit below is too high.</span></div>`}
-    <div class="grid3">
+    <div class="fit"><div class="grid3">
       <section class="card pad"><h2>Cost of one ${unit} <span class="small mut" style="font-weight:400">${packDetail(v)}</span></h2>
         <div style="margin-top:.375rem">
           <${Line} label=${snack ? 'Snack' : 'Namkeen'} sub=${pr && pr.perKg !== null ? kg + ' \u00d7 ' + RS + money(pr.perKg) + (num(c.set.wasteProduct) > 0 ? ', with ' + tidy(num(c.set.wasteProduct)) + '% wastage' : '') : ''} value=${pr && pr.perKg !== null ? money(pr.perKg * x.kg) : miss} />
@@ -1397,10 +1412,11 @@ function PackPage({ c, id, mode, setMode }) {
       <section class="card pad"><h2>Price and profit</h2>
         <div style="margin-top:.375rem"><${Line} label="Selling price with GST" value=${x.price > 0 ? money(x.price) : miss} />
           ${x.scheme !== 0 && html`<${Line} label="Scheme" value=${MINUS + ' ' + money(x.scheme)} />`}
-          <${Line} label="GST inside it" value=${x.ok ? MINUS + ' ' + money(x.gstOut) : DASH} /><${Line} label="Total cost" value=${x.costOk ? MINUS + ' ' + money(x.cost) : DASH} />
-          <${Line} label="GST credit left over" sub=${x.ok && x.left > 0 ? 'Paid on purchases, but this pack cannot use it' + (num(c.set.refund) > 0 ? '. ' + tidy(num(c.set.refund)) + '% refund expected' : '') : ''} value=${x.ok ? (x.left > 0 ? MINUS + ' ' : '') + money(x.left * (1 - num(c.set.refund) / 100)) : DASH} /></div>
-        ${x.ok ? html`<div class=${'box ' + c.level(x.safePct)} style="margin-top:.875rem"><span style="font-weight:600">${x.safe < 0 ? 'Loss on the safe side' : 'Safe profit'}</span><span class="fig main num">${(x.safe < 0 ? MINUS : '') + RS + money(Math.abs(x.safe))} <small>${pct(x.safePct)}</small></span></div>
-          <div class="box" style="margin-top:.625rem"><span>Actual gain now<span class="small mut" style="display:block">${c.set.gst === 'cash' ? 'when GST is paid in cash' : 'while credit piles up'}</span></span><span class="fig num">${(x.gain < 0 ? MINUS : '') + RS + money(Math.abs(x.gain))} <small>${pct(x.gainPct)}</small></span></div>`
+          <${Line} label="GST included in S.P" value=${x.ok ? MINUS + ' ' + money(x.gstOut) : DASH} /><${Line} label="Total cost" value=${x.costOk ? MINUS + ' ' + money(x.cost) : DASH} /></div>
+        ${x.ok ? html`<div class=${'box ' + c.level(x.profitPct)} style="margin-top:.875rem"><span style="font-weight:600">${below0(x.profit) ? 'Loss' : 'Profit'}</span><span class="fig main num">${rupees(x.profit)} <small>${pct(x.profitPct)}</small></span></div>
+          <div class="box gst"><div><span style="font-weight:600">${claims ? 'GST to claim' : 'GST to pay'}</span><span class="fig num">${RS + money(Math.abs(x.netGst))}</span></div>
+            <p class="small mut">Approximate. Already ${claims ? 'counted in' : 'taken out of'} the ${below0(x.profit) ? 'loss' : 'profit'} above.</p>
+            ${claims && c.set.gst !== 'cash' && html`<p class=${'small' + (below0(x.without) ? ' t-bad' : ' mut')} style="font-weight:600">If it never comes back: ${below0(x.without) ? 'loss' : 'profit'} of ${RS + money(Math.abs(x.without))}</p>`}</div>`
           : html`<div class="box bad" style="margin-top:.875rem"><span style="font-weight:600">Profit is hidden because something is missing</span></div>`}
       </section>
       <div class="stack">
@@ -1408,16 +1424,17 @@ function PackPage({ c, id, mode, setMode }) {
           <div class="row" style="margin-top:.75rem;align-items:flex-end;flex-wrap:nowrap"><label class="small mut">Desired profit %<br /><${Num} style="width:6.5rem;font-size:1.125rem;font-weight:600;margin-top:.375rem" value=${want} wrong=${!mOk} onChange=${setWant} /></label>
             <div class="grow right"><div class="small mut">Price to charge, with GST</div><div class="big-n num" style="color:var(--pri)">${sell === null ? DASH : RS + money(sell)}</div></div></div>
           ${diff !== null && x.price > 0 && html`<p class="small mut" style="margin-top:.5rem">${Math.abs(diff) < 0.005 ? 'The same as today\u2019s price.' : RS + money(Math.abs(diff)) + (diff > 0 ? ' more' : ' less') + ' than today\u2019s price.'}${x.scheme > 0 ? ' The scheme is covered.' : ''}</p>`}
+          ${sell !== null && sure - sell >= 0.005 && html`<p class="small mut" style="margin-top:.375rem">To earn ${tidy(m)}% even if the GST to claim never comes back: <strong class="num">${RS + money(sure)}</strong></p>`}
         </section>
         <section class="card pad"><div class="row" style="justify-content:space-between"><h2>GST on this pack</h2><span class="small mut">For information</span></div>
-          <div style="margin-top:.25rem"><${Line} label="GST in selling price" value=${money(x.gstOut)} /><${Line} label="GST paid on purchases" value=${money(x.credit)} />
-          <${Line} cls="last" label=${html`<strong>${x.ok && x.netGst < 0 ? 'Credit left over' : 'Net GST on this pack'}</strong>`} value=${html`<strong>${x.ok ? money(Math.abs(x.netGst)) : DASH}</strong>`} /></div>
+          <div style="margin-top:.25rem"><${Line} label="GST included in S.P" value=${money(x.gstOut)} /><${Line} label="GST paid on purchases" value=${money(x.credit)} />
+          <${Line} cls="last" label=${html`<strong>${claims ? 'GST to claim' : 'GST to pay'}</strong>`} value=${html`<strong>${x.ok ? money(Math.abs(x.netGst)) : DASH}</strong>`} /></div>
           ${x.costOk && html`<details class="small mut"><summary style="cursor:pointer">What the purchase GST is made of</summary><div style="margin-top:.25rem">${[['Ingredients', 'product'], ['Laminate, 18%', 'film'], [isBox ? 'Carton, 5%' : 'Bags, 18%', 'packing'], ['Toys', 'toys'], ['Freight', 'freight']].filter(([, k]) => x.creditParts[k] > 0).map(([t, k]) => html`<${Line} key=${k} label=${t} value=${money(x.creditParts[k])} />`)}</div></details>`}
           ${x.gstNotChecked.length > 0 && html`<p class="small t-warn" style="margin-top:.5rem">0% GST not checked yet for ${x.gstNotChecked.slice(0, 4).join(', ')}${x.gstNotChecked.length > 4 ? ' and ' + (x.gstNotChecked.length - 4) + ' more' : ''}. <button type="button" class="link quiet" style="color:inherit;text-decoration:underline" onClick=${() => { kept['rm.only'] = true; location.hash = '#/ingredients'; }}>Check them</button></p>`}
         </section>
         ${old && html`<p class="small mut" style="padding:0 .25rem">The old app shows ${RS + money(old.profit)} ${old.profit < 0 ? 'loss' : 'profit'} (${pct(old.pct)}) for this pack.</p>`}
       </div>
-    </div>
+    </div></div>
     ${pr && html`<section class="card"><div class="head"><h2>Recipe for ${kgText(pr.outKg)}</h2><span class="small mut">${RS + money(pr.cost)} per kg</span><div class="grow"></div><a class="btn low" href=${'#/products/' + p.id}>${pr.version ? 'Open recipe' : 'Open recipe or make a new version'}</a></div><${RecipeView} rows=${pr.rows} /></section>`}
     ${printing && html`<${PrintBox} c=${c} items=${[{ kind: 'product', id: p.id }]} onClose=${() => setPrinting(false)} />`}`;
 }
@@ -1448,7 +1465,7 @@ function Products({ c, id, mode }) {
   const [q, setQ] = useKept('products.q', ''), [type, setType] = useKept('products.type', 'all');
   const [printing, setPrinting] = useState(null);
   const all = useMemo(() => c.products.map((p) => {
-    const packs = c.packs.filter((v) => v.productId === p.id), pcts = packs.map((v) => c.pack(v.id, mode)).filter((x) => x.ok).map((x) => x.safePct);
+    const packs = c.packs.filter((v) => v.productId === p.id), pcts = packs.map((v) => c.pack(v.id, mode)).filter((x) => x.ok).map((x) => x.profitPct);
     return { p, r: c.product(p.id), packs, lo: pcts.length ? Math.min(...pcts) : null, hi: pcts.length ? Math.max(...pcts) : null, missing: packs.length - pcts.length };
   }).sort((a, b) => byName(a.p, b.p)), [c, mode]);
   const types = [['all', 'All types'], ...Object.entries(TYPES).filter(([k]) => all.some((r) => typeOf(r.p) === k))];
@@ -1457,7 +1474,7 @@ function Products({ c, id, mode }) {
   const ref = useDetail(id);
   return html`<${Top} title="Products"><${Find} label="Search products" value=${q} onChange=${setQ} /><${Pick} label="Type" value=${type} options=${types} onChange=${setType} />
       <button type="button" class="btn" disabled=${!rows.length} onClick=${() => setPrinting(rows.map((r) => ({ kind: 'product', id: r.p.id })))}>Print ${rows.length === all.length ? 'all' : 'these ' + rows.length}</button><//>
-    <div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Product</th><th scope="col" class="r">Recipe ₹/kg</th><th scope="col" class="r hide-s">Packs</th><th scope="col" class="r">Safe %, ${mode === 'out' ? 'outstation' : 'local'}</th></tr></thead>
+    <div class="split"><section class="card tbl"><table class="t"><thead><tr><th scope="col">Product</th><th scope="col" class="r">Recipe ₹/kg</th><th scope="col" class="r hide-s">Packs</th><th scope="col" class="r">Profit %, ${mode === 'out' ? 'outstation' : 'local'}</th></tr></thead>
       <tbody>${rows.map(({ p, r, packs, lo, hi, missing }) => html`<tr key=${p.id} class="go" aria-selected=${String(p.id === pick)} onClick=${rowGo('#/products/' + p.id)}><th scope="row"><a href=${'#/products/' + p.id}>${p.name}</a>${r.usingNew && html` <span class="small" style="display:block;color:var(--pri)">This app\u2019s recipe</span>`}</th>
         <td class="r">${r.perKg === null ? html`<${Chip} kind="bad">Missing<//>` : money(r.cost)}</td><td class="r hide-s">${packs.length}</td>
         <td class="r">${lo === null ? (missing ? html`<${Chip} kind="bad">Missing<//>` : DASH) : html`<span class=${'t-' + c.level(lo)} style="font-weight:600">${pct(lo)}</span>${hi.toFixed(1) !== lo.toFixed(1) && html`<span class="mut"> to ${pct(hi)}</span>`}${missing > 0 && html`<span class="small t-bad" style="display:block">${missing} missing</span>`}`}</td></tr>`)}
@@ -1502,8 +1519,8 @@ function ProductDetail({ c, id, mode, onPrint }) {
       : html`<${RecipeView} rows=${r.rows} /><${Totals} r=${r} />`}
     ${p.notes && html`<p class="small mut" style="padding:0 1rem .875rem;white-space:pre-wrap">Note: ${p.notes}</p>`}</section></fieldset>
     ${(now ? pre.faults.filter((f) => f.go) : r.faults).length > 0 && html`<${Faults} items=${(now ? pre.faults.filter((f) => f.go) : r.faults).map((f) => ({ ...f, go: f.go === '#/products/' + id ? '' : f.go }))} />`}
-    <section class="card tbl"><table class="t low flat"><thead><tr><th scope="col">Packs, ${mode === 'out' ? 'outstation' : 'local'}${trying ? html` <${Chip} kind="warn">with your unsaved recipe<//>` : ''}</th><th scope="col" class="r">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Safe %</th></tr></thead><tbody>
-      ${packs.map((v) => { const x = cp.pack(v.id, mode); return html`<tr key=${v.id} class="go" onClick=${rowGo('#/pack/' + v.id)}><th scope="row"><a href=${'#/pack/' + v.id}>${RS + tidy(num(v.mrp))}</a> <span class="small">${packDetail(v)}</span></th><td class="r">${money(x.cost)}</td><td class="r">${price(num(v.sellingPricePerUnit) - num(v.scheme))}</td><td class="r">${x.ok ? html`<${Pct} c=${c} v=${x.safePct} />` : html`<${Chip} kind="bad">Missing<//>`}</td></tr>`; })}
+    <section class="card tbl"><table class="t low flat"><thead><tr><th scope="col">Packs, ${mode === 'out' ? 'outstation' : 'local'}${trying ? html` <${Chip} kind="warn">with your unsaved recipe<//>` : ''}</th><th scope="col" class="r">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Profit %</th></tr></thead><tbody>
+      ${packs.map((v) => { const x = cp.pack(v.id, mode); return html`<tr key=${v.id} class="go" onClick=${rowGo('#/pack/' + v.id)}><th scope="row"><a href=${'#/pack/' + v.id}>${RS + tidy(num(v.mrp))}</a> <span class="small">${packDetail(v)}</span></th><td class="r">${money(x.cost)}</td><td class="r">${price(num(v.sellingPricePerUnit) - num(v.scheme))}</td><td class="r">${x.ok ? html`<${Flag} x=${x} /><${Pct} c=${c} v=${x.profitPct} />` : html`<${Chip} kind="bad">Missing<//>`}</td></tr>`; })}
       ${!packs.length && html`<tr><td colspan="4" class="empty">No packs yet. Add them in the old app.</td></tr>`}</tbody></table></section>
     ${ask === 'discard' && html`<${Ask} title="Discard your changes?" text="The changes you typed for this recipe will be lost." yes="Discard" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(null); }} />`}
     ${ask === 'restart' && html`<${Ask} title="Start from the old recipe?" text="This version will be replaced on screen by the old app\u2019s recipe. It is saved only when you press Save." yes="Start again" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(fromOld()); }} />`}
@@ -1628,10 +1645,10 @@ function WhatIf({ c, input, mode, setMode }) {
   rates.forEach((r) => { const n = typed(r.to); if (n > 0) good[r.id] = n; });
   const mark = JSON.stringify([good, sN || 0, fN || 0]);
   const c2 = useMemo(() => Costing.create({ ...input, whatIf: { rates: good, scheme: sN || 0, freight: fN || 0 } }), [input, mark]);
-  const rows = useMemo(() => c.packs.map((v) => { const a = c.pack(v.id, mode), b = c2.pack(v.id, mode); return { v, a, b, name: packName(c, v), diff: a.ok && b.ok ? b.safe - a.safe : null }; }), [c, c2, mode]);
+  const rows = useMemo(() => c.packs.map((v) => { const a = c.pack(v.id, mode), b = c2.pack(v.id, mode); return { v, a, b, name: packName(c, v), diff: a.ok && b.ok ? b.profit - a.profit : null }; }), [c, c2, mode]);
   const moved = rows.filter((r) => r.diff !== null && Math.abs(r.diff) >= 0.005), hidden = rows.filter((r) => r.diff === null).length;
   const shown = (every ? rows.filter((r) => r.diff !== null) : moved).sort((a, b) => a.diff - b.diff || byName(a, b));
-  const toLoss = moved.filter((r) => c.level(r.a.safePct) !== 'bad' && c.level(r.b.safePct) === 'bad').length;
+  const toLoss = moved.filter((r) => c.level(r.a.profitPct) !== 'bad' && c.level(r.b.profitPct) === 'bad').length;
   const any = rates.length || scheme || freight, left = c.rms.filter((r) => !rates.some((x) => x.id === r.id)).sort(byName);
   return html`<${Top} title="What-if"><${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><button type="button" class="btn" disabled=${!any} onClick=${() => { setRates([]); setScheme(''); setFreight(''); }}>Clear all</button><//>
     <div class="split ctl"><div class="stack stick">
@@ -1644,16 +1661,17 @@ function WhatIf({ c, input, mode, setMode }) {
         <label class="field"><span>Extra freight</span><span class="unit"><${Num} value=${freight} wrong=${Number.isNaN(fN)} onChange=${setFreight} /><span>₹</span></span></label></div><p class="small mut">Put a minus sign for less. Nothing on this page is saved.</p></section></div>
       <div class="stack"><div class="row" style="min-height:2.125rem">${any ? html`<strong>${moved.length ? plural(moved.length, 'pack changes', 'packs change') : 'No pack changes'}</strong>${toLoss > 0 && html`<${Chip} kind="bad">${plural(toLoss, 'goes', 'go')} into loss<//>`}` : html`<span class="mut">Change a rate, the scheme or the freight to see the effect on every pack.</span>`}<div class="grow"></div>
           <button type="button" class="pill" aria-pressed=${String(every)} onClick=${() => setEvery(!every)}>Show every pack</button></div>
-        <section class="card tbl"><table class="t"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">Safe % now</th><th scope="col" class="r">Then</th><th scope="col" class="r">Change ₹</th><th scope="col" class="r hide-s">Price now ₹</th><th scope="col" class="r" title="The price that keeps the same safe % as now">Price to keep % ₹</th></tr></thead><tbody>
-          ${shown.map((r) => html`<tr key=${r.v.id} class="go" onClick=${rowGo('#/pack/' + r.v.id)}><th scope="row"><a href=${'#/pack/' + r.v.id}>${r.name}</a> <span class="small">${packDetail(r.v)}</span></th><td class="r"><${Pct} c=${c} v=${r.a.safePct} /></td><td class="r"><${Pct} c=${c} v=${r.b.safePct} /></td><td class=${'r' + (r.diff < 0 ? ' t-bad' : r.diff > 0 ? ' t-ok' : '')} style="font-weight:600">${r.diff > 0 ? '+' : ''}${money(r.diff)}</td><td class="r mut hide-s">${price(r.a.price)}</td><td class="r">${money(r.b.priceFor(r.a.safePct))}</td></tr>`)}
+        <section class="card tbl"><table class="t"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">Profit % now</th><th scope="col" class="r">Then</th><th scope="col" class="r">Change ₹</th><th scope="col" class="r hide-s">Price now ₹</th><th scope="col" class="r" title="The price that keeps the same profit % as now">Price to keep % ₹</th></tr></thead><tbody>
+          ${shown.map((r) => html`<tr key=${r.v.id} class="go" onClick=${rowGo('#/pack/' + r.v.id)}><th scope="row"><a href=${'#/pack/' + r.v.id}>${r.name}</a> <span class="small">${packDetail(r.v)}</span></th><td class="r"><${Flag} x=${r.a} /><${Pct} c=${c} v=${r.a.profitPct} /></td><td class="r"><${Flag} x=${r.b} /><${Pct} c=${c} v=${r.b.profitPct} /></td><td class=${'r' + (r.diff < 0 ? ' t-bad' : r.diff > 0 ? ' t-ok' : '')} style="font-weight:600">${r.diff > 0 ? '+' : ''}${money(r.diff)}</td><td class="r mut hide-s">${price(r.a.price)}</td><td class="r">${money(r.b.priceFor(r.a.profitPct))}</td></tr>`)}
           ${!shown.length && html`<tr><td colspan="6" class="empty">${any ? 'None of the packs use what you changed.' : 'Nothing changed yet.'}</td></tr>`}</tbody></table></section>
+        ${shown.some((r) => r.a.onlyWithGst || r.b.onlyWithGst) && html`<p class="small mut"><span class="flag" aria-hidden="true">!</span>means a loss if the GST to claim never comes back.</p>`}
         ${hidden > 0 && html`<p class="small mut">${plural(hidden, 'pack is', 'packs are')} left out because of missing data.</p>`}</div></div>`;
 }
 
 /* ---------- settings ---------- */
-const FIELDS = ['labour', 'karigar', 'snackWage', 'wasteProduct', 'wasteFilm', 'gst', 'refund', 'toyGst', 'freightGstLocal', 'freightGstOut', 'lossBelow', 'thinBelow'];
+const FIELDS = ['labour', 'karigar', 'snackWage', 'wasteProduct', 'wasteFilm', 'gst', 'toyGst', 'freightGstLocal', 'freightGstOut', 'lossBelow', 'thinBelow'];
 const WORDS = ['labour', 'gst']; // these two are choices, the rest are numbers
-const RULE = { karigar: [0, 1e5], snackWage: [0, 1e5], wasteProduct: [0, 50], wasteFilm: [0, 50], refund: [0, 100], toyGst: [0, 40], freightGstLocal: [0, 40], freightGstOut: [0, 40], lossBelow: [0, 100], thinBelow: [0, 100] };
+const RULE = { karigar: [0, 1e5], snackWage: [0, 1e5], wasteProduct: [0, 50], wasteFilm: [0, 50], toyGst: [0, 40], freightGstLocal: [0, 40], freightGstOut: [0, 40], lossBelow: [0, 100], thinBelow: [0, 100] };
 function SettingsPage({ c, st }) {
   const [draft, setDraft] = useDraft('settings');
   const [save, busy] = useSave();
@@ -1686,7 +1704,7 @@ function SettingsPage({ c, st }) {
     const steps = [];
     if (changed.length) steps.push({ list: 'settings', id: 'main', data: Object.fromEntries(changed.map((k) => [k, val(k, d.now[k])])), expect: Object.fromEntries(changed.map((k) => [k, val(k, (c.set[k] === Costing.DEFAULTS[k] && !(k in (st.data.settings || {}))) ? '' : d.base[k])])) });
     for (const [id, w] of Object.entries(d.wages)) steps.push({ list: 'packExtras', id, data: { wage: typed(w.now) === '' ? null : typed(w.now), wageFor: Costing.packMark(c.getPack(id)) }, expect: { wage: typed(w.was) } });
-    save(steps, 'Settings saved', () => setDraft(null));
+    if (steps.length) save(steps, 'Settings saved', () => setDraft(null)); else setDraft(null);
   };
   const Field = (k, label, unit, off) => html`<label class="field"><span class=${off ? 'mut' : ''}>${label}</span><span class="unit"><${Num} disabled=${off} value=${d.now[k]} wrong=${wrong(k)} onChange=${set(k)} /><span>${unit}</span></span></label>`;
   const Choice = (k, v, label, text) => html`<label class=${'choice' + (d.now[k] === v ? ' on' : '')}><input type="radio" name=${k} checked=${d.now[k] === v} onChange=${() => set(k)(v)} /><span>${label}<span class="small">${text}</span></span></label>`;
@@ -1697,14 +1715,14 @@ function SettingsPage({ c, st }) {
     a.href = url; a.download = 'costing-new-backup-' + new Date().toLocaleDateString('en-CA') + '.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
   return html`<${Top} title="Settings">${draft && html`<${Chip} kind="warn">Not saved<//><button type="button" class="btn" onClick=${() => setDraft(null)}>Discard</button>`}<button type="button" class="btn pri" disabled=${!draft || stop || busy} onClick=${doSave}>${busy ? 'Saving\u2026' : 'Save changes'}</button><//>
-    <fieldset class="lock stack" disabled=${busy}><div class="grid3"><div class="stack">
+    <fieldset class="lock stack" disabled=${busy}><div class="fit"><div class="grid3"><div class="stack">
       <section class="card pad stack" style="gap:.625rem"><h2>Labour</h2>${Choice('labour', 'flat', 'One rate per kg', 'As in the old app: ' + RS + rate('labourPerKg') + ' per kg')}${Choice('labour', 'pack', 'By pack', 'Packing per bori or box, making per kg')}<div>${Field('karigar', 'Karigar, namkeen only', '₹ per kg', !byPack)}${Field('snackWage', 'Snack wages', '₹ per kg', !byPack)}</div>${byPack && (wrong('karigar') || wrong('snackWage')) && html`<p class="err">Type both rates. Use 0 if there is none.</p>`}</section>
       <section class="card pad"><h2>Wastage</h2><div style="margin-top:.25rem">${Field('wasteProduct', 'Product and overfill', '%')}${Field('wasteFilm', 'Laminate', '%')}${(wrong('wasteProduct') || wrong('wasteFilm')) && html`<p class="err">Type a number from 0 to 50.</p>`}</div></section></div>
-      <div class="stack"><section class="card pad stack" style="gap:.625rem"><h2>GST</h2>${Choice('gst', 'piling', 'Credit is piling up', 'No GST is being paid in cash')}${Choice('gst', 'cash', 'GST is paid in cash', 'Credit gets used up every month')}<div>${Field('refund', 'Refund expected', '%')}${Field('toyGst', 'GST on toys', '%')}</div><div><span class="small mut">GST you pay yourself on freight (reverse charge)</span>${Field('freightGstLocal', 'Local', '%')}${Field('freightGstOut', 'Outstation', '%')}</div>${(wrong('toyGst') || wrong('freightGstLocal') || wrong('freightGstOut')) && html`<p class="err">GST must be from 0 to 40%.</p>`}${wrong('refund') && html`<p class="err">The refund must be from 0 to 100%.</p>`}</section>
+      <div class="stack"><section class="card pad stack" style="gap:.625rem"><h2>GST</h2>${Choice('gst', 'piling', 'Credit is piling up', 'Packs also show what is left if the GST to claim never comes back')}${Choice('gst', 'cash', 'Credit gets used up every month', 'The GST to claim is set off against the GST of other packs')}<div>${Field('toyGst', 'GST on toys', '%')}</div><div><span class="small mut">GST you pay yourself on freight (reverse charge)</span>${Field('freightGstLocal', 'Local', '%')}${Field('freightGstOut', 'Outstation', '%')}</div>${(wrong('toyGst') || wrong('freightGstLocal') || wrong('freightGstOut')) && html`<p class="err">GST must be from 0 to 40%.</p>`}</section>
       <section class="card pad"><h2>Profit colours</h2><div style="margin-top:.25rem"><label class="field"><span><${Chip} kind="bad">Loss<//> below</span><span class="unit"><${Num} value=${d.now.lossBelow} wrong=${wrong('lossBelow') || order} onChange=${set('lossBelow')} /><span>%</span></span></label><label class="field"><span><${Chip} kind="warn">Thin<//> below</span><span class="unit"><${Num} value=${d.now.thinBelow} wrong=${wrong('thinBelow') || order} onChange=${set('thinBelow')} /><span>%</span></span></label><div style="padding:.4375rem 0"><${Chip} kind="ok">Good<//> ${'\u00a0'}${tidy(num(typed(d.now.thinBelow)))}% and above</div>${order && html`<p class="err">\u201cThin\u201d must be higher than \u201cLoss\u201d.</p>`}</div></section></div>
       <div class="stack"><section class="card pad"><h2>Overheads per kg</h2><p class="small mut" style="margin-top:.25rem">Shown from the old app. Change them there during the trial.</p>${oh ? html`<${Line} label="Labour" value=${rate('labourPerKg')} /><${Line} label="Boiler and fuel" value=${rate('boilerFuelPerKg')} /><${Line} label="Electricity" value=${rate('electricityPerKg')} /><${Line} label="Indirect" value=${rate('indirectPerKg')} /><${Line} cls="sum" label="Total" value=${RS + money(num(oh.labourPerKg) + num(oh.boilerFuelPerKg) + num(oh.electricityPerKg) + num(oh.indirectPerKg))} />` : html`<div class="note bad" style="margin-top:.625rem"><span>The overheads record is missing in the old app, so no profit is shown.</span></div>`}</section>
       <section class="card pad"><h2>Screen colour</h2><div role="group" aria-label="Screen colour" class="row" style="gap:.625rem;margin-top:.625rem">${Object.entries(THEMES).map(([k, [name, a, b, e]]) => html`<button type="button" key=${k} class="swatch" aria-pressed=${String(theme === k)} onClick=${() => { setTheme(k); pickTheme(k); }}><span aria-hidden="true"><i style=${'background:' + a}></i><i style=${'background:' + b}></i><i style=${'background:' + e}></i></span>${name}</button>`)}</div></section>
-      <section class="card pad"><h2>Safety</h2>${st.sample ? html`<p class="small mut" style="margin-top:.375rem">You are looking at sample data. Nothing is read from or saved to the real database.</p>` : html`<p style="margin-top:.5rem">${st.guard === 'locked' ? html`<${Chip} kind="ok">Locked<//> This login cannot change the old app's data.` : st.guard === 'open' ? html`<${Chip} kind="bad">Not locked<//> This login can also change the old app's data.` : html`<${Chip} kind="warn">Not checked<//> <button type="button" class="link" onClick=${() => Store.checkGuard()}>Check now</button>`}</p>`}<button type="button" class="btn" style="width:100%;margin-top:.75rem" onClick=${backup}>Download backup</button><p class="small mut" style="margin-top:.5rem">Holds what was made in this app. Loading a backup back in comes with the full version. The old app has its own backup.</p></section></div></div>
+      <section class="card pad"><h2>Safety</h2>${st.sample ? html`<p class="small mut" style="margin-top:.375rem">You are looking at sample data. Nothing is read from or saved to the real database.</p>` : html`<p style="margin-top:.5rem">${st.guard === 'locked' ? html`<${Chip} kind="ok">Locked<//> This login cannot change the old app's data.` : st.guard === 'open' ? html`<${Chip} kind="bad">Not locked<//> This login can also change the old app's data.` : html`<${Chip} kind="warn">Not checked<//> <button type="button" class="link" onClick=${() => Store.checkGuard()}>Check now</button>`}</p>`}<button type="button" class="btn" style="width:100%;margin-top:.75rem" onClick=${backup}>Download backup</button><p class="small mut" style="margin-top:.5rem">Holds what was made in this app. Loading a backup back in comes with the full version. The old app has its own backup.</p></section></div></div></div>
     ${byPack && html`<section class="card"><div class="head"><h2>Packing wages for one bori, bag or box</h2><div class="grow"></div>${need > 0 ? html`<${Chip} kind="warn">${plural(need, 'pack still needs', 'packs still need')} a wage<//>` : html`<${Chip} kind="ok">All entered<//>`}</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(23rem,100%),1fr));gap:0 2rem;padding:0 1rem 1rem">${packs.map((v) => html`<label class="field" key=${v.id} style="border-bottom:1px solid var(--line)"><span>${packName(c, v)} <span class="small mut">${packDetail(v)}</span>${oldWage(v) && html` <button type="button" class="link small" style="color:var(--warn)" onClick=${(e) => { e.preventDefault(); setWage(v, wageOf(v)); }}>Pack changed. Wage still right?</button>`}</span><span class="unit"><${Num} low value=${wageOf(v)} wrong=${(wageOf(v) !== '' && !(typed(wageOf(v)) >= 0)) || oldWage(v)} onChange=${(s) => setWage(v, s)} /><span style="min-width:1rem">₹</span></span></label>`)}</div></section>`}</fieldset>`;
 }
