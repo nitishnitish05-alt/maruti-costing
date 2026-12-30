@@ -13,7 +13,10 @@
   Version 4, 29 Dec 2026: items for a recipe are found by typing, too.
   Version 5, 30 Dec 2026: packing materials (one rate for each type of laminate, bag, bori and carton) and a list of changes with Undo.
                           Practice copy: ingredients, overheads, products and packs can be edited on a copy that is never saved.
-  Parts: 1 calculations, 1b changes, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 7a-7d packing and editors, 8 recipe sheets, 9 frame.
+  Version 6, 31 Dec 2026: checks for wrong figures after every change, with limits and alerts. Double ingredients can be merged into one.
+                          A recipe can no longer contain an item twice or give more than goes in.
+  Parts: 1 calculations, 1b changes, 1c double ingredients, 1d checks, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 7a-7d packing and editors,
+         7e checks, 7f double ingredients, 8 recipe sheets, 9 frame.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
@@ -52,6 +55,8 @@ button,input,select{font:inherit;color:inherit}
 .side nav a:hover{background:var(--side-on);text-decoration:none}
 .side nav a[aria-current="page"]{background:var(--side-on);color:var(--side-ink);font-weight:600}
 .side :focus-visible{outline-color:var(--side-ink)}
+.side .count{margin-left:auto;min-width:1.375rem;padding:.0625rem .375rem;border-radius:.6875rem;background:#C62828;color:#FFFFFF;font-size:.8125rem;font-weight:600;text-align:center;line-height:1.35}
+.side .count+.dot{margin-left:0}
 .side .dot{width:.5rem;height:.5rem;border-radius:50%;background:#FFC24B;margin-left:auto}
 .side .foot{padding:0 .625rem;font-size:.8125rem;line-height:1.45;color:var(--side-mut)}
 .side .foot b{color:var(--side-ink);font-weight:600;overflow-wrap:anywhere}
@@ -148,6 +153,7 @@ textarea.inp{height:auto;min-height:2.5rem;padding:.5625rem .625rem;line-height:
 .split{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:.875rem;align-items:start}
 .split.wide-left{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .split.ctl{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr)}
+.split.halves{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .stick{position:sticky;top:1rem;max-height:calc(100vh - 2rem);overflow-y:auto}
 /* With less room (two windows side by side) what stood next to each other stands one below the other, so that no column is cut.
    The list then scrolls inside its own frame, with the details right below it. */
@@ -155,7 +161,7 @@ textarea.inp{height:auto;min-height:2.5rem;padding:.5625rem .625rem;line-height:
   .t tbody th{overflow-wrap:anywhere} /* a very long word breaks before a column gets cut */
   @container (max-width:64rem){
     .split:not(.ctl){grid-template-columns:minmax(0,1fr)}
-    .split:not(.ctl)>:first-child{max-height:42vh;overflow:hidden auto}
+    .split:not(.ctl):not(.free)>:first-child{max-height:42vh;overflow:hidden auto}
     .split:not(.ctl)>.stick{position:static;max-height:none;overflow:visible}
     .split.ctl{grid-template-columns:minmax(0,1fr)}
     .split.ctl>.stick{position:static;max-height:none;overflow:visible;flex-flow:row wrap;align-items:flex-start}
@@ -193,6 +199,15 @@ textarea.inp{height:auto;min-height:2.5rem;padding:.5625rem .625rem;line-height:
   .bar .btn.pri{flex:0 1 auto!important}
 }
 
+/* ---------- checks and double ingredients ---------- */
+.checks th:first-child{width:29%}.checks th:last-child{width:4.5rem}
+.t.checks thead th{padding-top:.375rem}
+.rules th:nth-child(1){width:2.75rem}.rules th:nth-child(3){width:8.75rem}.rules th:last-child{width:4.5rem}
+.t.rules thead th{padding-top:.375rem}.t.rules tbody th{font-weight:500;padding-top:.4375rem;padding-bottom:.4375rem}.t.rules tbody td{white-space:nowrap}
+.pair{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem .75rem;padding:.5rem 1rem;border-top:1px solid var(--line);cursor:pointer}
+.pair:hover,.pair[aria-selected="true"]{background:var(--pri-bg)}
+.pair-n{flex:1 1 15rem;border:0;background:none;padding:0;color:inherit;font-weight:600;text-align:left;cursor:pointer}
+.alert{position:fixed;right:1.25rem;bottom:1.25rem;z-index:20;width:min(24rem,calc(100vw - 2rem));padding:.875rem 1.125rem 1rem;display:flex;flex-direction:column;gap:.625rem;box-shadow:0 .5rem 1.75rem rgba(10,18,34,.28)}
 .head{display:flex;flex-wrap:wrap;align-items:center;gap:.625rem;padding:.75rem 1rem .5rem}
 .empty{padding:2rem 1rem;text-align:center;color:var(--mut)}
 fieldset.lock{border:0;margin:0;padding:0;min-width:0}
@@ -275,13 +290,13 @@ dialog::backdrop{background:rgba(10,18,34,.5)}
   .side .out{margin:0;height:2.25rem;position:absolute;right:.75rem;top:.5rem;padding:0 .75rem}
   main{padding:.875rem .75rem 1.25rem}
   .bar{margin-left:-.75rem!important;margin-right:-.75rem!important;padding-left:.75rem!important;padding-right:.75rem!important}
-  .split,.split.wide-left,.split.ctl{grid-template-columns:minmax(0,1fr)}
+  .split,.split.wide-left,.split.ctl,.split.halves{grid-template-columns:minmax(0,1fr)}
   .stick{position:static;max-height:none}
   .tbl{overflow-x:auto}
   .t thead th{position:static}
   .hide-s{display:none!important}
   .t .first{width:auto}
-  .t th,.t td{padding-left:.625rem;padding-right:.625rem}
+  .t th,.t td,.t thead th{padding-left:.625rem;padding-right:.625rem}
   .find{flex:1 1 100%}
 }
 
@@ -299,7 +314,7 @@ dialog::backdrop{background:rgba(10,18,34,.5)}
   html.sheets body>*:not(#print){display:none!important}
   html.sheets #print{display:block;font-size:15px;color:#111}
   html:not(.sheets) .shell{display:block}
-  html:not(.sheets) .side,html:not(.sheets) main .btn,html:not(.sheets) .find,html:not(.sheets) .toast,html:not(.sheets) .bar{display:none!important}
+  html:not(.sheets) .side,html:not(.sheets) main .btn,html:not(.sheets) .find,html:not(.sheets) .toast,html:not(.sheets) .alert,html:not(.sheets) .bar{display:none!important}
   html:not(.sheets) .stick{position:static;max-height:none}
   html:not(.sheets) .t thead th{position:static}
   html:not(.sheets) .t tr{break-inside:avoid}
@@ -363,6 +378,8 @@ dialog::backdrop{background:rgba(10,18,34,.5)}
 
    Packing types: a laminate, bag, bori or carton has one rate in the packing list. A pack that is linked to a type uses that rate.
    A pack without a type uses the rate that is written in the pack itself, as in the old app.
+
+   Double ingredients: when one entry was merged into another, every recipe is worked out with the entry that stays (see join).
    ===================================================================== */
 const Costing = (function () {
   'use strict';
@@ -404,6 +421,51 @@ const Costing = (function () {
   const recipeMark = (outKg, bom) => JSON.stringify([num(outKg), list(bom).map((l) => [l.type, l.refId, num(l.qtyKg)])]);
   const packMark = (v) => (v.packingType === 'box' ? 'box ' + num((v.carton || {}).pouchesPerCarton) : 'bag ' + num((v.primaryBag || {}).pouchesPerBag) + 'x' + num((v.masterBag || {}).primaryBagsPerMaster));
   const kgOf = (n) => Number(num(n).toFixed(3)) + ' kg';
+  const markOf = (r) => recipeMark(r.batchOutputKg === undefined ? r.outputKg : r.batchOutputKg, r.was || r.bom); // was: see join
+
+  /* ---------- double ingredients: one entry stands for another ----------
+     doubles.links = { id of the double entry: { to: id of the entry that stays } }. The lists themselves are not changed. join() returns lists
+     in which every recipe uses the entry that stays, and the double entries are left out. If a recipe contains both, their kg are added together.
+     was = the recipe as it stands in its own list, for the marks that notice a later change in the old app. */
+  function staying(rms, links) { // double id -> id that stays, as long as that one is really there
+    const there = new Set(list(rms).filter((r) => !r.removed).map((r) => r.id)), next = (id) => (links[id] || {}).to || '', out = new Map();
+    for (const id of Object.keys(links || {})) {
+      const seen = new Set([id]);
+      let to = next(id);
+      while (to && !seen.has(to) && next(to)) { seen.add(to); to = next(to); }
+      if (to && !seen.has(to) && there.has(to)) out.set(id, to);
+    }
+    return out;
+  }
+  function joinBom(bom, to, nameOf) {
+    if (!Array.isArray(bom)) return bom;
+    const out = [], at = new Map();
+    for (const l of bom) {
+      if (!l || typeof l !== 'object') { out.push(l); continue; }
+      const id = l.type === 'sub' ? l.refId : to.get(l.refId) || l.refId, key = (l.type === 'sub' ? 's ' : 'i ') + id, moved = id !== l.refId, first = at.get(key);
+      if (first && (moved || first.moved) && num(l.qtyKg) > 0 && num(out[first.i].qtyKg) > 0) { out[first.i] = { ...out[first.i], qtyKg: Number((num(out[first.i].qtyKg) + num(l.qtyKg)).toFixed(6)) }; continue; }
+      if (!first) at.set(key, { i: out.length, moved });
+      out.push(moved ? { ...l, refId: id, refName: nameOf(id) || l.refName } : l);
+    }
+    return out;
+  }
+  function join(input) {
+    const to = staying(input.rms, (input.doubles || {}).links);
+    if (!to.size) return input;
+    const names = new Map(list(input.rms).map((r) => [r.id, r.name]));
+    const fix = (r) => (list(r.bom).some((l) => l.type !== 'sub' && to.has(l.refId)) ? { ...r, bom: joinBom(r.bom, to, (id) => names.get(id)), was: r.bom } : r);
+    return { ...input, joined: to, rms: list(input.rms).filter((r) => !to.has(r.id)), subs: list(input.subs).map(fix), newSubs: list(input.newSubs).map(fix), products: list(input.products).map(fix), newRecipes: list(input.newRecipes).map(fix) };
+  }
+
+  /* ---------- what no recipe may contain: an item twice, or more output than input (1 g is allowed for rounding) ---------- */
+  const tooMuch = (inKg, outKg) => inKg > 0 && outKg > inKg + 0.001 + 1e-9;
+  const farOver = (inKg, outKg) => inKg > 0 && outKg > inKg * 1.005; // more than a rounded figure can explain
+  function recipeFaults(bom, outKg) {
+    const lines = list(bom), at = new Map();
+    for (const l of lines) { const k = (l.type === 'sub' ? 's ' : 'i ') + l.refId; at.set(k, [...(at.get(k) || []), l]); }
+    const inKg = lines.reduce((s, l) => s + num(l.qtyKg), 0);
+    return { inKg, outKg: num(outKg), above: tooMuch(inKg, num(outKg)) && lines.every((l) => num(l.qtyKg) > 0), twice: [...at.values()].filter((l) => l.length > 1).map((l) => ({ type: l[0].type === 'sub' ? 'sub' : 'rm', refId: l[0].refId, name: l[0].refName || 'An item', times: l.length, kg: Number(l.reduce((s, x) => s + num(x.qtyKg), 0).toFixed(6)) })) };
+  }
 
   /* ---------- the old app's own sums, copied as they are, only to show both side by side ---------- */
   function oldSubRecipe(sr, R) {
@@ -469,7 +531,8 @@ const Costing = (function () {
   const freightOf = (v, mode) => (mode === 'out' ? num(v.freightOutstation || 60) : num(v.freightLocal) || 40);
 
   /* ---------- everything for one set of data ---------- */
-  function create(input) {
+  function create(given) {
+    const input = join(given), joined = input.joined || new Map();
     const set = { ...DEFAULTS, ...Object.fromEntries(Object.entries(input.settings || {}).filter(([, v]) => v !== null && v !== undefined)) }; // an empty setting means the standard one
     const what = input.whatIf || {};
     const newRates = what.rates || {};
@@ -483,6 +546,8 @@ const Costing = (function () {
     const V = mapById(input.newRecipes);            // this app's own versions of product recipes (id = product id)
     const X = mapById(input.packExtras);            // this app's own entries for a pack (id = pack id)
     const newSubIds = new Set((input.newSubs || []).map((s) => s.id));
+    // The old app knows nothing of merged ingredients, so its own figures are worked out with its own lists.
+    const asIs = joined.size ? { R: mapById(here(given.rms)), P: mapById(here(given.products)), S: mapById(here(given.subs)) } : { R, P, S: OS };
     const overhead = input.overhead || null;
     const list0 = input.packing || {}, links = list0.links || {};
     const M = new Map(Object.entries(list0.items || {}).filter(([, m]) => m && !m.removed).map(([id, m]) => [id, { ...m, id }])); // the packing types
@@ -569,22 +634,22 @@ const Costing = (function () {
     // The old app's sub-recipe that this one was copied from, if it was changed there later.
     function changedOriginal(s) {
       const o = s && s.copyOf ? OS.get(s.copyOf) : null;
-      return o && wasChanged(s.mark, o.outputKg, o.bom) ? o : null;
+      return o && wasChanged(s.mark, o.outputKg, o.was || o.bom) ? o : null;
     }
-    const versionOutdated = (id) => { const p = P.get(id), ver = V.get(id); return !!(p && ver && wasChanged(ver.mark, p.batchOutputKg, p.bom)); };
+    const versionOutdated = (id) => { const p = P.get(id), ver = V.get(id); return !!(p && ver && wasChanged(ver.mark, p.batchOutputKg, p.was || p.bom)); };
     const alertMemo = new Map();
     function alertsOf(id) {
       if (alertMemo.has(id)) return alertMemo.get(id);
       const p = P.get(id), out = [];
       if (p) {
         const r = product(id), src = r.usingNew ? V.get(id) : p;
-        const tooMuch = (x, name, go) => { if (x.inKg > 0 && x.outKg > x.inKg * 1.005) out.push({ text: name + ' makes ' + kgOf(x.outKg) + ' from only ' + kgOf(x.inKg) + ' of input', go }); };
+        const above = (x, name, go) => { if (farOver(x.inKg, x.outKg)) out.push({ text: name + ' makes ' + kgOf(x.outKg) + ' from only ' + kgOf(x.inKg) + ' of input', go }); };
         if (r.usingNew && versionOutdated(id)) out.push({ text: 'The recipe of ' + p.name + ' was changed in the old app after this app\u2019s version was made', go: '#/products/' + id });
-        tooMuch(r, p.name, '#/products/' + id);
+        above(r, p.name, '#/products/' + id);
         for (const { sub: s } of needs(src.bom, 1)) {
           const o = changedOriginal(s);
           if (o) out.push({ text: s.name + ' was copied from ' + o.name + ', which was changed in the old app later', go: '#/subrecipes/' + s.id });
-          tooMuch(sub(s.id), s.name, '#/subrecipes/' + s.id);
+          above(sub(s.id), s.name, '#/subrecipes/' + s.id);
         }
       }
       alertMemo.set(id, out);
@@ -750,7 +815,7 @@ const Costing = (function () {
     function old(id, mode) {
       const v = K.get(id);
       if (!v) return null;
-      if (!oldProdMemo.has(v.productId)) oldProdMemo.set(v.productId, oldProduct(P.get(v.productId), R, OS));
+      if (!oldProdMemo.has(v.productId)) oldProdMemo.set(v.productId, oldProduct(asIs.P.get(v.productId), asIs.R, asIs.S));
       return oldPack(v, oldProdMemo.get(v.productId), overhead, mode);
     }
 
@@ -829,6 +894,7 @@ const Costing = (function () {
       set, overhead, merged,
       rms, products, packs, mats: [...M.values()], getMat: (id) => M.get(id), packing, untyped, packsWith: (id) => packs.filter((v) => Object.values(packing(v)).some((s) => s.id === id)),
       subs: [...S.values()], isNewSub: (id) => newSubIds.has(id),
+      doubles: joined, // double entry -> the entry that stands for it
       getRm: (id) => R.get(id), getSub: (id) => S.get(id), getProduct: (id) => P.get(id), getPack: (id) => K.get(id), getVersion: (id) => V.get(id), getExtra: (id) => X.get(id),
       sub: (id) => sub(id), product, pack, old, works, noOverheads: !!works0, changedOriginal: (id) => changedOriginal(S.get(id)), versionOutdated,
       preview: (bom, outKg, selfId, name) => recipe(bom, outKg, selfId ? [selfId] : [], name || 'This recipe', ''),
@@ -841,7 +907,7 @@ const Costing = (function () {
     return faults.filter((f) => !seen.has(f.text) && seen.add(f.text));
   }
 
-  return { create, DEFAULTS, GST, num, isBlank, list, recipeMark, packMark };
+  return { create, join, recipeFaults, farOver, DEFAULTS, GST, num, isBlank, list, recipeMark, markOf, packMark };
 })();
 </script>
 <script id="changes">
@@ -854,6 +920,7 @@ const Costing = (function () {
          push: { field, value } adds a line to a history, pull: { field, value } takes that line out again
    lists rms, subs, products, packs, packExtras   records with an id
          mats, links                              packing types, and which type each pack uses
+         doubles                                  which ingredient stands for a double entry: { to: id, rate: the rate of the double entry on that day }
          overhead, settings                       one record each
    Nothing is ever deleted: "remove" only sets removed: true, and the calculation then hides the record.
    ===================================================================== */
@@ -872,16 +939,16 @@ const Changes = (function () {
   const put = (rec, path, value) => { const [k, ...rest] = path.split('.'); return { ...(rec || {}), [k]: rest.length ? put((rec || {})[k], rest.join('.'), value) : value }; };
 
   /* ---------- finding and replacing one record in the data. The data itself is never altered, a new copy is returned ---------- */
-  const BOX = { mats: 'items', links: 'links' };
+  const BOX = { mats: ['packing', 'items'], links: ['packing', 'links'], doubles: ['doubles', 'links'] };
   const SINGLE = { overhead: 1, settings: 1 };
   function find(data, l, id) {
     if (SINGLE[l]) return data[l] || null;
-    if (BOX[l]) return ((data.packing || {})[BOX[l]] || {})[id] || null;
+    if (BOX[l]) return ((data[BOX[l][0]] || {})[BOX[l][1]] || {})[id] || null;
     return list(data[l]).find((r) => r.id === id) || null;
   }
   function replace(data, l, id, rec) {
     if (SINGLE[l]) return { ...data, [l]: rec };
-    if (BOX[l]) { const b = BOX[l], p = data.packing || {}; return { ...data, packing: { ...p, [b]: { ...(p[b] || {}), [id]: rec } } }; }
+    if (BOX[l]) { const [a, b] = BOX[l], p = data[a] || {}; return { ...data, [a]: { ...p, [b]: { ...(p[b] || {}), [id]: rec } } }; }
     const all = list(data[l]), i = all.findIndex((r) => r.id === id);
     return { ...data, [l]: i < 0 ? [...all, { ...rec, id }] : all.map((r, k) => (k === i ? rec : r)) };
   }
@@ -928,12 +995,27 @@ const Changes = (function () {
       if (!products.has(v.productId)) note(v.id + '>' + v.productId, name + ' \u20B9' + num(v.mrp), v.productName || 'its product');
       for (const slot of v.packingType === 'box' ? ['film', 'carton'] : ['film', 'inner', 'outer']) { const id = (links[v.id] || {})[slot]; if (id && id !== 'none' && (!items[id] || items[id].removed)) note(v.id + '>' + id, name + ' \u20B9' + num(v.mrp), (items[id] || {}).name || 'a packing type'); }
     }
+    // A double entry that points to the other one while that one points back: then neither would be there.
+    const dl = (d.doubles || {}).links || {}, nameOf = (id) => (list(d.rms).find((r) => r.id === id) || {}).name || 'An ingredient';
+    for (const id of Object.keys(dl)) { const seen = new Set(); let at = id; while ((dl[at] || {}).to && !seen.has(at)) { seen.add(at); at = dl[at].to; } if (seen.has(at)) out.set('round ' + id, '\u201c' + nameOf(id) + '\u201d and \u201c' + nameOf(dl[id].to) + '\u201d would be merged into each other.'); }
     return out;
+  }
+  // A recipe may never contain an item twice or give more than goes in. A change that would bring that about is refused, also when it is an undo.
+  // A fault that an old recipe had already does not stop a change of something else.
+  const RECIPES = { subs: 'outputKg', newSubs: 'outputKg', products: 'batchOutputKg', newRecipes: 'batchOutputKg' };
+  function badRecipe(l, now, next) {
+    const out = RECIPES[l];
+    if (!out || !next || next.removed) return '';
+    const a = Costing.recipeFaults((now || {}).bom, (now || {})[out]), b = Costing.recipeFaults(next.bom, next[out]), name = next.name || next.productName || 'This recipe', had = new Set(a.twice.map((t) => t.refId));
+    const t = b.twice.find((x) => !had.has(x.refId));
+    if (t) return '\u201c' + name + '\u201d would contain \u201c' + t.name + '\u201d twice.';
+    return b.above && !(a.above && Math.abs(a.inKg - b.inKg) < 1e-6 && a.outKg === b.outKg) ? 'The output of \u201c' + name + '\u201d would be more than its input.' : '';
   }
   // Makes the moves, or throws with the reason why that is not possible.
   function make(data, moves) {
     const next = apply(data, moves, true), was = loose(data);
     for (const [key, text] of loose(next)) if (!was.has(key)) throw Object.assign(new Error(text), { code: 'used' });
+    for (const m of moves) { const text = badRecipe(m.list, find(data, m.list, m.id), find(next, m.list, m.id)); if (text) throw Object.assign(new Error(text), { code: 'recipe' }); }
     return next;
   }
   // Which entries of the list of changes are undone at the moment? An undo is an entry too, so it can be undone itself.
@@ -973,14 +1055,15 @@ const Changes = (function () {
     return { rows, missing, ...count };
   }
 
-  /* ---------- the practice copy: this app's own recipes and sub-recipes go into the main lists ---------- */
+  /* ---------- the practice copy: this app's own recipes and sub-recipes go into the main lists, and merged ingredients are merged there ---------- */
   function merge(d) {
-    const own = new Map(list(d.newRecipes).filter((r) => r.use).map((r) => [r.id, r]));
-    const clean = ({ rev, saveId, updatedBy, updatedAt, copyOf, mark, ...rest }) => rest;
+    const { joined, ...j } = Costing.join(d), bare = ({ was, ...rest }) => rest, own = new Map(list(j.newRecipes).filter((r) => r.use).map((r) => [r.id, r]));
+    const clean = ({ rev, saveId, updatedBy, updatedAt, copyOf, mark, was, ...rest }) => rest;
     return {
-      ...d, merged: true, log: [], newRecipes: [], newSubs: [],
-      subs: [...list(d.subs), ...list(d.newSubs).map(clean)],
-      products: list(d.products).map((p) => { const r = own.get(p.id); return r ? { ...p, bom: r.bom, batchOutputKg: r.batchOutputKg } : p; }),
+      ...j, merged: true, log: [], newRecipes: [], newSubs: [], doubles: { ...(d.doubles || {}), links: {} },
+      rms: joined ? list(d.rms).map((r) => (joined.has(r.id) ? { ...r, removed: true } : r)) : d.rms,
+      subs: [...list(j.subs).map(bare), ...list(j.newSubs).map(clean)],
+      products: list(j.products).map(bare).map((p) => { const r = own.get(p.id); return r ? { ...p, bom: r.bom, batchOutputKg: r.batchOutputKg } : p; }),
       // A blank freight counts as 40 or 60 in the old app. From here on freight counts exactly as typed, so these figures are written in.
       packs: list(d.packs).map((v) => { const l = num(v.freightLocal) || 40, o = num(v.freightOutstation || 60); return l === v.freightLocal && o === v.freightOutstation ? v : { ...v, freightLocal: l, freightOutstation: o }; }),
     };
@@ -1024,7 +1107,314 @@ const Changes = (function () {
     });
   }
 
-  return { apply, make, reverse, undo, undone, loose, diff, effect, merge, compare, suggest, same, get, put, find, KINDS };
+  return { apply, make, reverse, undo, undone, loose, badRecipe, diff, effect, merge, compare, suggest, same, get, put, find, KINDS };
+})();
+</script>
+<script id="twins">
+/* =====================================================================
+   1c. DOUBLE INGREDIENTS
+   Which entries of the ingredient list may be the same, and the change that merges them.
+   No screen code and no database code.
+   ===================================================================== */
+const Twins = (function () {
+  'use strict';
+  const list = Costing.list, num = Costing.num;
+
+  /* ---------- do two names mean the same? 'sure' = the same words. 'maybe' = one word more, a typing slip or another spelling ---------- */
+  const words = (n) => String(n || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+  // The same Hindi word is written in different ways: chaat and chat, daal and dal, jeera and zira.
+  const sound = (w) => w.replace(/aa+/g, 'a').replace(/ee+|ii+/g, 'i').replace(/oo+/g, 'u').replace(/z/g, 'j').replace(/w/g, 'v').replace(/ph/g, 'f').replace(/(.)\1+/g, '$1');
+  function steps(a, b) { // how many letters are different, counted up to 3
+    if (Math.abs(a.length - b.length) > 2) return 3;
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return Math.min(3, row[b.length]);
+  }
+  const sorted = (w) => w.slice().sort().join(' ');
+  function alike(x, y) {
+    const a = words(x), b = words(y);
+    if (!a.length || !b.length) return '';
+    if (sorted(a) === sorted(b) || a.join('') === b.join('')) return 'sure';
+    const marks = (w) => sorted(w.filter((t) => /\d/.test(t) || t.length === 1)); // "Masala 1" and "Masala 2", "Fryums A" and "Fryums B" are meant to be different
+    if (marks(a) !== marks(b)) return '';
+    if (sorted(a.map(sound)) === sorted(b.map(sound))) return 'maybe';
+    const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+    if (l.length - s.length === 1 && s.every((w) => l.includes(w))) return 'maybe';
+    return a.length === b.length && a.every((w, i) => w === b[i] || (Math.min(w.length, b[i].length) >= 5 && steps(w, b[i]) <= (w.length >= 8 ? 2 : 1))) ? 'maybe' : '';
+  }
+
+  /* ---------- groups of entries that may be the same. apart = pairs that he marked as "not the same" ---------- */
+  const pairKey = (a, b) => [a, b].sort().join('|');
+  function groups(rms, apart = {}, onlySure = false) {
+    const free = (a, b) => !(apart[pairKey(a.id, b.id)] || {}).on, all = list(rms), out = [], in1 = new Map();
+    const key = new Map(all.map((r) => { const w = words(r.name); return [r.id, { set: sorted(w), run: w.join('') }]; }));
+    // Same words: all of them stand in one group.
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const a = all[i], b = all[j];
+      const x = key.get(a.id), y = key.get(b.id);
+      if (!x.run || !(x.set === y.set || x.run === y.run) || !free(a, b)) continue;
+      const g = in1.get(a.id) || in1.get(b.id) || { how: 'sure', ids: [] };
+      if (!g.ids.length) out.push(g);
+      for (const r of [a, b]) if (!g.ids.includes(r.id)) { g.ids.push(r.id); in1.set(r.id, g); }
+    }
+    if (onlySure) return out;
+    // Maybe the same: pairs. Of a group with the same words only the first entry is compared.
+    const first = all.filter((r) => !in1.has(r.id) || in1.get(r.id).ids[0] === r.id);
+    for (let i = 0; i < first.length; i++) for (let j = i + 1; j < first.length; j++) if (free(first[i], first[j]) && alike(first[i].name, first[j].name) === 'maybe') out.push({ how: 'maybe', ids: [first[i].id, first[j].id] });
+    return out;
+  }
+
+  /* ---------- the change that merges: every recipe gets the entry that stays, the others leave the list ----------
+     In the trial only a link is stored (list "doubles"), and nothing in the old app's lists is touched.
+     In the practice copy, and after the switch, the recipes themselves are changed. */
+  function moves(data, stays, gone) {
+    const rec = (id) => list(data.rms).find((r) => r.id === id) || {}, name = (id) => rec(id).name || 'An ingredient';
+    if (!data.merged) return gone.map((id) => { const now = ((data.doubles || {}).links || {})[id] || {}; return { list: 'doubles', id, name: name(id), from: { to: now.to || null, rate: now.rate === undefined ? null : now.rate }, to: { to: stays, rate: num(rec(id).currentRate) } }; });
+    const j = Costing.join({ ...data, doubles: { links: Object.fromEntries(gone.map((id) => [id, { to: stays }])) } }), out = [];
+    for (const l of ['subs', 'products']) for (const r of j[l]) if (r.was) out.push(Changes.diff(l, r.id, r.name, { bom: r.was }, { bom: r.bom }));
+    return [...out.filter(Boolean), ...gone.map((id) => Changes.diff('rms', id, name(id), { removed: null }, { removed: true }))];
+  }
+  // The recipes that change, with the kg of each entry now: { kind, id, name, own, now: [{ id, name, kg }], kg }. c = the calculation now.
+  function recipes(c, stays, gone) {
+    const ids = new Set([stays, ...gone]), out = [];
+    const look = (kind, id, name, bom, own) => {
+      const now = list(bom).filter((l) => l.type !== 'sub' && ids.has(l.refId));
+      if (now.some((l) => l.refId !== stays)) out.push({ kind, id, name, own, now: now.map((l) => ({ id: l.refId, name: (c.getRm(l.refId) || {}).name || l.refName, kg: num(l.qtyKg) })), kg: Number(now.reduce((s, l) => s + num(l.qtyKg), 0).toFixed(6)) });
+    };
+    for (const s of c.subs) look('sub', s.id, s.name, s.bom, c.isNewSub(s.id));
+    for (const p of c.products) { const ver = c.getVersion(p.id), own = !!(ver && ver.use); look('product', p.id, p.name, own ? ver.bom : p.bom, own); }
+    return out;
+  }
+  // How many recipes name an ingredient directly.
+  const uses = (c, id) => recipes(c, '', [id]).length;
+
+  return { alike, groups, pairKey, moves, recipes, uses };
+})();
+</script>
+<script id="checks">
+/* =====================================================================
+   1d. CHECKS
+   Looks for figures that are probably typed wrong, too old, or do not fit the rest. It never corrects anything.
+   No screen code and no database code, so it can be tested alone.
+
+   run(c, opt) -> findings { key, rule, level, go, packs, value, ... }
+     key     stays the same as long as it is the same finding
+     value   what was looked at. "It's right" hides the finding until this value changes
+     level   'bad' = Fix first, 'warn' = Have a look
+     packs   the ids of the packs it affects. rows: the finding is one line for several packs
+   Besides these, each finding carries the figures that its line on the screen shows.
+   ===================================================================== */
+const Checks = (function () {
+  'use strict';
+  const num = Costing.num, list = Costing.list;
+
+  const LIMITS = {
+    jump: 25,       // % that a rate may change in one step. Double or half is always "Fix first"
+    age: 45,        // days until the rate of a main item counts as old
+    yieldMin: 70,   // % of the input that must at least come out
+    share: 4,       // so many times more or less of an item than in similar recipes
+    packOff: 50,    // % that weight, laminate or count may differ from similar packs
+    profitOff: 15,  // points of profit that a pack may differ from similar packs
+    minProfit: 3,   // % profit wanted at least
+  };
+  const AGE_WORKS = 90; // days until overheads count as old
+  const MAIN = 10;      // an ingredient is a main item from this % of the cost of a recipe
+  const OTHERS = 3;     // so many similar packs or recipes must be there before anything is compared
+  const RULES = [
+    { id: 'jump', group: 'Rates', text: 'A rate jumps in one step', limit: 'jump', unit: '%', max: 500 },
+    { id: 'old', group: 'Rates', text: 'The rate of a main item is old', limit: 'age', unit: 'days', max: 730 },
+    { id: 'twin', group: 'Rates', text: 'The same item is in the list twice' },
+    { id: 'above', group: 'Recipes', text: 'Output above the input', always: true },
+    { id: 'double', group: 'Recipes', text: 'An item stands twice in one recipe', always: true },
+    { id: 'low', group: 'Recipes', text: 'Output under this part of the input', limit: 'yieldMin', unit: '%', max: 100 },
+    { id: 'share', group: 'Recipes', text: 'Much more or less of an item than in similar recipes', limit: 'share', unit: 'times', min: 1.5, max: 100 },
+    { id: 'copy', group: 'Recipes', text: 'Changed in the old app after the copy here was made', always: true },
+    { id: 'missing', group: 'Missing data', text: 'A rate, weight, count or item is missing', always: true },
+    { id: 'gst', group: 'Missing data', text: '0% GST that you have not confirmed' },
+    { id: 'fit', group: 'Packs', text: 'Weight, laminate or pouch count far from similar packs', limit: 'packOff', unit: '%', max: 500 },
+    { id: 'perkg', group: 'Packs', text: 'A big pouch costs more per kg than a small one' },
+    { id: 'freight', group: 'Packs', text: 'Outstation freight is lower than local' },
+    { id: 'samepack', group: 'Packs', text: 'The same pack is there twice' },
+    { id: 'price', group: 'Price and profit', text: 'The price is above the MRP of all its pouches' },
+    { id: 'far', group: 'Price and profit', text: 'Profit far from similar packs', limit: 'profitOff', unit: 'points', max: 100 },
+    { id: 'profit', group: 'Price and profit', text: 'Loss, or a profit under', limit: 'minProfit', unit: '%', min: 0, max: 100 },
+  ];
+
+  const day = (iso) => Date.parse(String(iso || '').slice(0, 10) + 'T00:00:00Z') / 864e5;
+  const median = (a) => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
+  const factor = (a, b) => (a > 0 && b > 0 ? Math.max(a / b, b / a) : null); // how many times bigger or smaller
+  const by = (l, f) => { const m = new Map(); for (const x of l) { const k = f(x); if (k === null) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
+  const limitsOf = (own) => Object.fromEntries(Object.entries(LIMITS).map(([k, v]) => [k, own && own[k] !== undefined && own[k] !== null && Number.isFinite(Number(own[k])) ? Number(own[k]) : v]));
+
+  // The last step of a rate: { from, to, date, before, last }. from = null when there was no other rate before. before = the rate before "from".
+  // date = the day the rate of today first came, last = the day it was last saved, also if it was the same rate again.
+  // Of each day only the last rate counts: a rate that was typed and corrected on the same day is no step.
+  function lastStep(history, now) {
+    const h = list(history).filter((x) => num(x.rate) > 0 && !isNaN(day(x.date))).map((x, i) => ({ rate: num(x.rate), date: String(x.date).slice(0, 10), i })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.i - b.i));
+    if (!h.length) return null;
+    const end = h[h.length - 1].date, l = h.filter((x, i) => i === h.length - 1 || h[i + 1].date !== x.date).map((x) => ({ ...x }));
+    // The rate of today can stand anywhere among the entries of the last day, because the old app does not write the same rate twice for one day.
+    if (h.some((x) => x.date === end && x.rate === now)) l[l.length - 1].rate = now; else l.push({ date: end, rate: now });
+    let k = l.length - 1;
+    while (k > 0 && l[k].rate === now) k--;
+    if (l[k].rate === now) return { from: null, to: now, date: l[0].date, before: null, last: end };
+    const e = l.slice(0, k).reverse().find((x) => x.rate !== l[k].rate);
+    return { from: l[k].rate, to: now, date: l[k + 1].date, before: e ? e.rate : null, last: end };
+  }
+
+  // Back to about the rate before the last one: a mistake was corrected, or a price came down again. That is no jump.
+  const isBack = (before, now, pct) => before > 0 && now > 0 && Math.abs(now - before) / before <= pct / 100;
+
+  /* c = the calculation. opt: today (2026-12-30), typeOf(product), mode ('local' or 'out'), limits, off { rule: true },
+     apart (pairs of ingredients that are not the same), links and rms (merged ingredients, and the whole list with them) */
+  function run(c, opt) {
+    const lim = limitsOf(opt.limits), off = opt.off || {}, today = day(opt.today), typeOf = opt.typeOf, mode = opt.mode === 'out' ? 'out' : 'local', out = [];
+    const always = new Set(RULES.filter((r) => r.always).map((r) => r.id));
+    const add = (rule, level, key, f) => { if (always.has(rule) || !off[rule]) out.push({ rule, level, key: rule + ':' + key, packs: [], ...f }); };
+    const packs = c.packs.map((v) => ({ v, p: c.getProduct(v.productId), a: c.pack(v.id, 'local'), b: c.pack(v.id, 'out') }));
+    const known = packs.filter((x) => x.p), reach = new Map();
+    const using = (id) => { if (!reach.has(id)) { const ps = new Set(c.reach(id).products.map((p) => p.id)); reach.set(id, known.filter((x) => ps.has(x.v.productId)).map((x) => x.v.id)); } return reach.get(id); };
+    const ownOf = (p) => { const ver = c.getVersion(p.id); return ver && ver.use ? ver : null; };
+
+    /* ----- rates: a jump, an old rate, the same item twice ----- */
+    const main = new Set();
+    for (const p of c.products) {
+      const kg = new Map(), walk = (bom, k, path) => { for (const l of list(bom)) {
+        if (l.type !== 'sub') kg.set(l.refId, (kg.get(l.refId) || 0) + num(l.qtyKg) * k);
+        else { const s = c.getSub(l.refId); if (s && !path.includes(s.id) && num(s.outputKg) > 0) walk(s.bom, (num(l.qtyKg) * k) / num(s.outputKg), [...path, s.id]); }
+      } };
+      walk((ownOf(p) || p).bom, 1, []);
+      const cost = [...kg].map(([id, q]) => [id, q * num((c.getRm(id) || {}).currentRate)]), all = cost.reduce((s, x) => s + x[1], 0);
+      for (const [id, x] of cost) if (all > 0 && (x / all) * 100 >= MAIN) main.add(id);
+    }
+    const things = [
+      ...c.rms.map((r) => ({ id: r.id, name: r.name, now: num(r.currentRate), unit: ' per kg', history: r.rateHistory, main: main.has(r.id), go: '#/ingredients/' + r.id, packs: () => using(r.id) })),
+      ...c.mats.map((m) => { const users = c.packsWith(m.id).map((v) => v.id); return { id: m.id, name: m.name, mat: m, now: num(m.rate), unit: m.kind === 'film' ? ' per kg' : ' each', history: m.rateHistory, main: m.kind === 'film' && users.length > 0, go: '#/packing/' + m.id, packs: () => users }; }),
+    ];
+    for (const r of things) {
+      const s = lastStep(r.history, r.now);
+      if (!s || !(r.now > 0)) continue;
+      const days = today - day(s.date);
+      if (s.from !== null) {
+        const f = factor(s.to, s.from), pct = ((s.to - s.from) / s.from) * 100;
+        if (!isBack(s.before, s.to, lim.jump) && (f >= 2 || (Math.abs(pct) > lim.jump && days <= 90))) add('jump', f >= 2 && days <= 90 ? 'bad' : 'warn', r.id, { name: r.name, mat: r.mat, ref: r.id, from: s.from, to: s.to, date: s.date, unit: r.unit, factor: f, pct, go: r.go, packs: r.packs(), value: s.from + '>' + s.to });
+      }
+      const age = today - day(s.last);
+      if (r.main && age > lim.age) add('old', 'warn', r.id, { name: r.name, mat: r.mat, ref: r.id, days: age, date: s.last, rate: r.now, unit: r.unit, go: r.go, packs: r.packs(), value: s.last + ' ' + r.now });
+    }
+    const last = list((c.overhead || {}).history).map((h) => String(h.date || '').slice(0, 10)).filter((d) => !isNaN(day(d))).sort().pop();
+    if (last && today - day(last) > AGE_WORKS) add('old', 'warn', 'works', { name: 'Overheads', works: true, days: today - day(last), date: last, go: '#/settings', packs: known.map((x) => x.v.id), value: last });
+    for (const g of Twins.groups(c.rms, opt.apart, true)) add('twin', 'warn', g.ids.slice().sort().join('|'), { name: c.getRm(g.ids[0]).name, twins: g.ids.map((id) => ({ id, name: c.getRm(id).name, rate: num(c.getRm(id).currentRate) })), go: '#/ingredients/doubles/' + g.ids[0], packs: [...new Set(g.ids.flatMap(using))], value: g.ids.slice().sort().join('|') });
+    // An entry that was merged into another one, but got a new rate in the old app since then. That rate does not count.
+    for (const [id, to] of c.doubles || []) { const r = list(opt.rms).find((x) => x.id === id), l = (opt.links || {})[id] || {}, k = c.getRm(to); if (r && k && l.rate !== undefined && l.rate !== null && num(r.currentRate) !== num(l.rate)) add('twin', 'warn', 'rate ' + id, { name: k.name, merged: r.name, from: num(l.rate), to: num(r.currentRate), rate: num(k.currentRate), go: '#/ingredients/' + to, packs: using(to), value: String(num(r.currentRate)) }); }
+
+    /* ----- recipes: output, an item twice, the share of an item, copies that are older than their original ----- */
+    const recipes = [
+      ...c.subs.map((s) => ({ id: s.id, name: s.name, rec: s, out: s.outputKg, r: c.sub(s.id), group: s.type === 'blending' ? 'mix' : 'base', go: '#/subrecipes/' + s.id, packs: () => using(s.id) })),
+      ...c.products.map((p) => ({ id: p.id, name: p.name, rec: ownOf(p) || p, out: (ownOf(p) || p).batchOutputKg, r: c.product(p.id), group: 'p ' + p.category, go: '#/products/' + p.id, packs: () => known.filter((x) => x.v.productId === p.id).map((x) => x.v.id) })),
+    ];
+    const uses = new Map(), nameOf = (l) => ((l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)) || {}).name || l.refName || 'An item';
+    for (const x of recipes) {
+      const bom = list(x.rec.bom), f = Costing.recipeFaults(bom, x.out), { inKg, outKg } = f;
+      const value = Number(inKg.toFixed(3)) + '>' + Number(outKg.toFixed(3));
+      if (f.above) add('above', Costing.farOver(inKg, outKg) ? 'bad' : 'warn', x.id, { name: x.name, inKg, outKg, go: x.go, packs: x.packs(), value }); // a few grams are only a rounded figure
+      else if (inKg > 0 && outKg > 0 && (outKg / inKg) * 100 < lim.yieldMin) add('low', 'warn', x.id, { name: x.name, inKg, outKg, go: x.go, packs: x.packs(), value });
+      for (const t of f.twice) add('double', 'bad', x.id + ' ' + t.refId, { name: x.name, item: nameOf(t), times: t.times, kg: t.kg, go: x.go, packs: x.packs(), value: String(t.times) });
+      const share = new Map();
+      for (const l of bom) { const k = (l.type === 'sub' ? 's ' : 'i ') + l.refId; share.set(k, { l, kg: (share.has(k) ? share.get(k).kg : 0) + num(l.qtyKg) }); }
+      if (inKg > 0) for (const [k, { l, kg }] of share) if (kg > 0) { const g = x.group + '|' + k; if (!uses.has(g)) uses.set(g, []); uses.get(g).push({ x, l, kg, inKg, share: (kg / inKg) * 100 }); }
+    }
+    for (const l of uses.values()) if (l.length > OTHERS) for (const u of l) {
+      const rest = l.filter((o) => o !== u).map((o) => o.share), usual = median(rest);
+      if (factor(u.share, usual) > lim.share) add('share', 'warn', u.x.id + ' ' + u.l.refId, { name: u.x.name, item: nameOf(u.l), kg: u.kg, share: u.share, low: Math.min(...rest), high: Math.max(...rest), go: u.x.go, packs: u.x.packs(), value: Number(u.kg.toFixed(3)) + ' of ' + Number(u.inKg.toFixed(3)) });
+    }
+    if (!c.merged) {
+      for (const p of c.products) if (ownOf(p) && c.versionOutdated(p.id)) add('copy', 'warn', p.id, { name: p.name, product: true, go: '#/products/' + p.id, packs: known.filter((x) => x.v.productId === p.id).map((x) => x.v.id), value: Costing.markOf(p) });
+      for (const s of c.subs) { const o = c.isNewSub(s.id) && c.changedOriginal(s.id); if (o) add('copy', 'warn', s.id, { name: s.name, original: o.name, go: '#/subrecipes/' + s.id, packs: using(s.id), value: Costing.markOf(o) }); }
+    }
+
+    /* ----- packs: do they fit similar packs? Where packs differ a lot by nature, the limit gets wider by itself ----- */
+    const fit = (what, group, val, more) => {
+      for (const l of by(known, (x) => (val(x) > 0 ? group(x) : null)).values()) if (l.length > OTHERS) for (const x of l) {
+        const rest = l.filter((o) => o !== x).map(val), m = median(rest), f = factor(val(x), m), usual = median(rest.map((v) => factor(v, m) - 1));
+        if (f > 1 + Math.max(lim.packOff / 100, 4 * usual)) add('fit', f >= 5 ? 'bad' : 'warn', what + ' ' + x.v.id, { pack: x.v, what, is: val(x), low: Math.min(...rest), high: Math.max(...rest), go: '#/pack/' + x.v.id, packs: [x.v.id], value: String(val(x)), ...more });
+      }
+    };
+    const pouches = (x) => (x.a || {}).pouches || 0, mrp = (x) => num(x.v.mrp);
+    fit('weight', (x) => typeOf(x.p) + '|' + mrp(x), (x) => num(x.v.fillWeightG));
+    fit('film', (x) => String(mrp(x)), (x) => num((x.v.laminate || {}).pouchesPerKg));
+    fit('count', (x) => typeOf(x.p) + '|' + mrp(x) + '|' + x.v.packingType, pouches);
+    for (const l of by(known, (x) => x.v.productId).values()) for (const x of l) {
+      const perKg = (y) => (y.a.costOk && y.a.kg > 0 ? (y.a.cost - y.a.freight) / y.a.kg : null), me = perKg(x);
+      if (me === null) continue;
+      const small = l.filter((y) => y !== x && num(y.v.fillWeightG) * 1.3 <= num(x.v.fillWeightG) && perKg(y) !== null && me > perKg(y) * 1.02).sort((a, b) => perKg(a) - perKg(b))[0];
+      if (small) add('perkg', 'warn', x.v.id, { pack: x.v, is: me, small: small.v, smallIs: perKg(small), go: '#/pack/' + x.v.id, packs: [x.v.id], value: small.v.id });
+    }
+    for (const x of known) { const a = num(x.v.freightLocal), b = num(x.v.freightOutstation); if (a > 0 && b > 0 && b < a) add('freight', 'warn', x.v.id, { pack: x.v, local: a, outstation: b, go: '#/pack/' + x.v.id, packs: [x.v.id], value: a + '/' + b }); }
+    for (const l of by(known, (x) => [x.v.productId, mrp(x), num(x.v.fillWeightG), Costing.packMark(x.v)].join('|')).values()) if (l.length > 1) { const ids = l.map((x) => x.v.id).sort(); add('samepack', 'warn', ids[0], { pack: l[0].v, times: l.length, go: '#/pack/' + ids[ids.length - 1], packs: ids, value: ids.join() }); }
+
+    /* ----- price and profit ----- */
+    for (const x of known) { const all = mrp(x) * pouches(x), price = num(x.v.sellingPricePerUnit); if (all > 0 && price >= all) add('price', 'bad', x.v.id, { pack: x.v, price, mrp: all, pouches: pouches(x), go: '#/pack/' + x.v.id, packs: [x.v.id], value: price + '/' + all }); }
+    // One line each, because one wrong rate can move many packs.
+    const pct = (r) => (r && r.ok ? Number(r.profitPct.toFixed(1)) : null), now = (x) => pct(mode === 'out' ? x.b : x.a);
+    const group = (rule, level, what, l, more) => { if (l.length) add(rule, level, what + ':' + mode, { what, mode, rows: l.map((x) => ({ id: x.v.id, pct: now(x), usual: x.usual })), packs: l.map((x) => x.v.id), value: l.map((x) => x.v.id).sort().join(), go: l.length === 1 ? '#/pack/' + l[0].v.id : '', ...more }); };
+    const wild = known.filter((x) => now(x) !== null && (now(x) > 50 || now(x) < -40)), far = [];
+    for (const l of by(known, (x) => (now(x) === null || wild.includes(x) ? null : typeOf(x.p))).values()) if (l.length > OTHERS) for (const x of l) {
+      const rest = l.filter((o) => o !== x).map(now), m = median(rest), usual = median(rest.map((v) => Math.abs(v - m)));
+      if (Math.abs(now(x) - m) > Math.max(lim.profitOff, 4 * usual)) far.push({ ...x, usual: [Math.min(...rest), Math.max(...rest)] });
+    }
+    group('far', 'bad', 'wild', wild);
+    group('far', 'warn', 'far', far);
+    group('profit', 'warn', 'loss', known.filter((x) => now(x) !== null && now(x) < 0));
+    group('profit', 'warn', 'thin', known.filter((x) => now(x) !== null && now(x) >= 0 && now(x) < lim.minProfit), { limit: lim.minProfit });
+
+    /* ----- missing data ----- */
+    const miss = new Map();
+    for (const x of packs) for (const f of (mode === 'out' ? x.b : x.a).faults) {
+      const own = f.go === '#/pack/' + x.v.id, k = (own ? x.v.id + ' ' : '') + f.text;
+      if (!miss.has(k)) miss.set(k, { pack: own ? x.v : null, text: f.text, go: f.go || '#/pack/' + x.v.id, packs: [] });
+      miss.get(k).packs.push(x.v.id);
+    }
+    for (const [k, m] of miss) add('missing', 'bad', k, { ...m, value: k });
+    if (c.noOverheads) add('missing', 'bad', 'works', { text: 'All overheads are 0', go: '#/settings', packs: known.map((x) => x.v.id), value: '0' });
+    const gst = c.rms.filter((r) => c.check(r) === 'gst' && using(r.id).length);
+    if (gst.length) add('gst', 'warn', 'gst', { items: gst.map((r) => r.name).sort(), go: '#/ingredients', packs: [...new Set(gst.flatMap((r) => using(r.id)))], value: gst.map((r) => r.id).sort().join() });
+
+    const order = new Map(RULES.map((r, i) => [r.id, i]));
+    return out.sort((x, y) => (x.level === y.level ? 0 : x.level === 'bad' ? -1 : 1) || order.get(x.rule) - order.get(y.rule) || y.packs.length - x.packs.length || (x.key < y.key ? -1 : 1));
+  }
+
+  /* ---------- "It's right" ----------
+     ok = { key: { value, at } }. The finding stays hidden as long as its value is the same. An old rate that is still right
+     is asked about again after the same number of days. A new rate that was confirmed also covers small steps from there. */
+  function isOk(f, ok, today, limits) {
+    const o = (ok || {})[f.key];
+    if (!o) return false;
+    if (f.rule === 'jump') return isBack(Number(String(o.value).split('>')[1]), f.to, limitsOf(limits).jump);
+    if (o.value !== f.value) return false;
+    return f.rule !== 'old' || day(today) - day(o.at) <= (f.works ? AGE_WORKS : limitsOf(limits).age);
+  }
+  const open = (l, ok, today, limits) => l.filter((f) => !isOk(f, ok, today, limits));
+
+  /* ---------- what is new since the last look? ----------
+     seen = { at, modes: [...], keys: { key: value } }. Returns how much of the finding is new: 0, 1, or the number of packs in a line for several packs. */
+  function fresh(f, seen) {
+    if (!seen || !seen.keys) return 0;                                             // nobody has looked yet, so everything would be new
+    if (f.mode && !(seen.modes || []).includes(f.mode)) return 0;
+    const was = seen.keys[f.key];
+    if (was === f.value) return 0;
+    if (!f.rows) return 1;
+    const old = new Set(String(was || '').split(','));
+    return f.rows.filter((r) => !old.has(r.id)).length;
+  }
+  // Fields whose value is a list of packs only grow "new" when a pack comes in, not when one leaves.
+  const mark = (l, mode, seen, today) => ({ at: today, modes: [...new Set([...((seen || {}).modes || []), mode])], keys: { ...Object.fromEntries(Object.entries((seen || {}).keys || {}).filter(([k]) => k.endsWith(mode === 'out' ? ':local' : ':out'))), ...Object.fromEntries(l.map((f) => [f.key, f.value])) } });
+
+  return { run, open, isOk, fresh, mark, limitsOf, lastStep, isBack, RULES, LIMITS };
 })();
 </script>
 <script id="sample">
@@ -1131,6 +1521,8 @@ const Sample = (function () {
 
    The packing list is one record in new_settings, "packing": the types with their rates, and which type each pack uses.
    What was changed in it stands in a second record, "packing_log", so that every change can be undone.
+   Two more records stand there: "doubles" (which ingredient stands for a double entry, and which pairs are not the same)
+   and "checks" (limits, rules that are switched off, "It's right", and what he has seen already).
 
    Practice copy: a copy of the data in the memory of this window. There everything can be changed, and nothing reaches the database.
    ===================================================================== */
@@ -1147,14 +1539,14 @@ const Store = (function () {
   const OLD = { rms: 'rawMaterials', subs: 'subRecipes', products: 'products', packs: 'packVariants' }; // read only
   const NEW = { newSubs: 'new_subRecipes', newRecipes: 'new_recipes', packExtras: 'new_packs', settings: 'new_settings' };
   const NEEDED = [...Object.keys(OLD), 'overhead', ...Object.keys(NEW)];
-  const PACKING = 'packing', LOG = 'packing_log', LOG_SIZE = 300000; // the oldest entries go when the list of changes gets longer than this
+  const PACKING = 'packing', LOG = 'packing_log', DOUBLES = 'doubles', CHECKS = 'checks', LOG_SIZE = 300000; // the oldest entries go when the list of changes gets longer than this
   const IDLE_MS = 5 * 60 * 1000;   // logs out after 5 minutes without use, like the old app
   const SAVE_WAIT_MS = 20000;
   const BEAT_MS = 60 * 1000;       // while the page is in use, checks the line to the database once a minute
 
   let auth = null, db = null, stops = [], timers = [];
   const waiting = new Set();       // lists whose last answer did not come from the server
-  let state = { stage: 'start', user: null, sample: false, only: false, practice: false, live: null, data: {}, version: 0, offline: false, offlineSince: 0, seenAt: null, slow: false, problem: null, guard: null, byeReason: '' };
+  let state = { stage: 'start', user: null, sample: false, only: false, practice: false, live: null, data: {}, version: 0, offline: false, offlineSince: 0, seenAt: null, slow: false, problem: null, guard: null, byeReason: '', mine: 0 }; // mine = when this window last saved something itself
   const watchers = new Set();
   const set = (patch) => {
     if (patch.offline && !state.offline) patch = { ...patch, offlineSince: Date.now() };
@@ -1273,7 +1665,7 @@ const Store = (function () {
       let value = read();
       const doc = (id) => (key === 'settings' && value.find((d) => d.id === id)) || {};
       if (['rms', 'subs', 'products', 'newSubs'].includes(key)) value = value.map((d) => ({ ...d, name: d.name ? String(d.name) : 'No name' }));
-      have = key === 'settings' ? { ...have, settings: doc('main'), packing: { items: {}, links: {}, ...doc(PACKING) }, log: readLog(doc(LOG)), logRev: doc(LOG).rev || 0 } : { ...have, [key]: value };
+      have = key === 'settings' ? { ...have, settings: doc('main'), packing: { items: {}, links: {}, ...doc(PACKING) }, doubles: { links: {}, apart: {}, ...doc(DOUBLES) }, checks: doc(CHECKS), log: readLog(doc(LOG)), logRev: doc(LOG).rev || 0 } : { ...have, [key]: value };
       patch = withReal(have);
     }
     if (!waiting.size) { patch.offline = false; patch.seenAt = new Date(); }
@@ -1316,6 +1708,7 @@ const Store = (function () {
   async function commit(steps, note) {
     if (state.practice) return changeHere({ what: 'Changed', kind: 'other', lines: [], ...note, moves: movesOf(steps) });
     for (const s of steps) if (!NEW[s.list]) throw fail('blocked', 'This app does not write to that list.');
+    for (const s of steps) if (s.data && s.data.bom) { const text = Changes.badRecipe(s.list, null, s.data); if (text) throw fail('recipe', text + ' Nothing was saved.'); }
     if (state.sample) return commitSample(steps);
     if (navigator.onLine === false) throw fail('offline', 'No internet. Nothing was saved.');
     const by = state.user ? state.user.email : '';
@@ -1338,8 +1731,9 @@ const Store = (function () {
     });
     let timer;
     const late = new Promise((_, no) => { timer = setTimeout(() => no(fail('late', 'No answer from the database yet. Check the internet, then look at the list before you save again.')), SAVE_WAIT_MS); });
-    saving++;
-    try { await Promise.race([job, late]); await arrived(want); }
+    const mine = () => { if (!(note || {}).quiet) state.mine = Date.now(); };
+    saving++; mine();
+    try { await Promise.race([job, late]); await arrived(want); mine(); }
     catch (e) {
       job.catch(() => {});
       gone = true;
@@ -1355,7 +1749,7 @@ const Store = (function () {
   // If they do not show it within 3 seconds, the library has stopped listening: start it again.
   async function arrived(want) {
     const there = () => want.every((w) => {
-      const d = real(), rec = w.list === 'settings' ? { main: d.settings, [PACKING]: d.packing, [LOG]: { rev: d.logRev } }[w.id] : (d[w.list] || []).find((x) => x.id === w.id);
+      const d = real(), rec = w.list === 'settings' ? { main: d.settings, [PACKING]: d.packing, [DOUBLES]: d.doubles, [CHECKS]: d.checks, [LOG]: { rev: d.logRev } }[w.id] : (d[w.list] || []).find((x) => x.id === w.id);
       return w.rev === null ? !rec : !!rec && (rec.rev || 0) >= w.rev;
     });
     const wait = async (ms) => { const t0 = Date.now(); while (!there() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); return there(); };
@@ -1378,7 +1772,7 @@ const Store = (function () {
   const newType = () => random('m', 7); // the id of a packing type. Short, because it stands in the record once for every pack
 
   /* ---------- changes that can be undone: { what, kind, lines, moves } (see part 1b) ----------
-     In the practice copy and with the sample data they stay in memory. With the real data only the packing list can be changed this way. */
+     In the practice copy and with the sample data they stay in memory. With the real data only the packing list and the merged ingredients can be changed this way. */
   const readLog = (d) => { try { const l = JSON.parse(d.entries || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
   function writeLog(l) { // the newest entries that fit in
     let size = 0; const out = [];
@@ -1392,13 +1786,22 @@ const Store = (function () {
     set({ data: { ...data, log: [...(data.log || []), stamp(entry)] }, version: state.version + 1 });
   }
   async function change(entry) {
-    if (!state.practice && !entry.moves.every((m) => m.list === 'mats' || m.list === 'links')) throw fail('blocked', 'This can be changed only in the practice copy for now.');
+    const own = { mats: PACKING, links: PACKING, doubles: DOUBLES };
+    if (!state.practice && !entry.moves.every((m) => own[m.list])) throw fail('blocked', 'This can be changed only in the practice copy for now.');
     if (state.practice || state.sample) return changeHere(entry);
-    const e = stamp(entry);
+    const e = stamp(entry), on = (id) => entry.moves.filter((m) => own[m.list] === id), clean = (x) => JSON.parse(JSON.stringify(x));
     return commit([
-      { list: 'settings', id: PACKING, patch: (now) => { const { items, links } = Changes.make({ ...state.data, packing: { items: now.items || {}, links: now.links || {} } }, entry.moves).packing; return JSON.parse(JSON.stringify({ items, links })); } },
+      ...(on(PACKING).length ? [{ list: 'settings', id: PACKING, patch: (now) => { const { items, links } = Changes.make({ ...state.data, packing: { items: now.items || {}, links: now.links || {} } }, on(PACKING)).packing; return clean({ items, links }); } }] : []),
+      ...(on(DOUBLES).length ? [{ list: 'settings', id: DOUBLES, patch: (now) => clean({ links: Changes.make({ ...state.data, doubles: { apart: {}, ...now, links: now.links || {} } }, on(DOUBLES)).doubles.links }) }] : []),
       { list: 'settings', id: LOG, patch: (now) => ({ entries: writeLog([...readLog(now), e]) }) },
     ]);
+  }
+  // Small notes that change no figure: the limits of the checks, "It's right", "Not the same". They do not stand under Changes.
+  async function note(id, patch) { // id = 'checks' or 'doubles', patch(now) returns the fields to replace
+    if (id !== CHECKS && id !== DOUBLES) throw fail('blocked', 'This app does not write there.');
+    if (!state.practice && !state.sample) return commit([{ list: 'settings', id, patch: (now) => JSON.parse(JSON.stringify(patch(now))) }], { quiet: true });
+    const now = state.data[id] || {};
+    set({ data: { ...state.data, [id]: { ...now, ...patch(now) } }, version: state.version + 1 });
   }
   // A save of the usual kind, written as moves. Only for the practice copy.
   function movesOf(steps) {
@@ -1419,17 +1822,17 @@ const Store = (function () {
 
   function startSample(only) { // only = a page that has nothing but the sample, without a login behind it
     closeLists();
-    set({ stage: 'ready', sample: true, only: only === true, practice: false, live: null, user: null, data: { packing: { items: {}, links: {} }, log: [], ...Sample.data() }, version: state.version + 1, problem: null, guard: null, offline: false, seenAt: new Date(), byeReason: '' });
+    set({ stage: 'ready', sample: true, only: only === true, practice: false, live: null, user: null, data: { packing: { items: {}, links: {} }, doubles: { links: {}, apart: {} }, checks: {}, log: [], ...Sample.data() }, version: state.version + 1, problem: null, guard: null, offline: false, seenAt: new Date(), byeReason: '' });
   }
 
   // This app's own entries, for the backup file.
   function ownEntries() {
     const clean = (r) => ({ ...r, updatedAt: r.updatedAt && r.updatedAt.toDate ? r.updatedAt.toDate().toISOString() : r.updatedAt || null });
     const d = real();
-    return { app: 'maruti-costing-new', savedAt: new Date().toISOString(), settings: clean(d.settings || {}), packing: clean(d.packing || {}), packingChanges: d.log || [], subRecipes: d.newSubs.map(clean), recipes: d.newRecipes.map(clean), packs: d.packExtras.map(clean) };
+    return { app: 'maruti-costing-new', savedAt: new Date().toISOString(), settings: clean(d.settings || {}), packing: clean(d.packing || {}), doubles: clean(d.doubles || {}), checks: clean(d.checks || {}), changes: d.log || [], subRecipes: d.newSubs.map(clean), recipes: d.newRecipes.map(clean), packs: d.packExtras.map(clean) };
   }
 
-  return { start, login, logout, startSample, asleep: () => !!asleep, openPractice, closePractice, commit, change, newId, newType, checkGuard, checkLine: beat, ownEntries, get: () => state, watch: (f) => { watchers.add(f); return () => watchers.delete(f); } };
+  return { start, login, logout, startSample, asleep: () => !!asleep, openPractice, closePractice, commit, change, note, newId, newType, checkGuard, checkLine: beat, ownEntries, get: () => state, watch: (f) => { watchers.add(f); return () => watchers.delete(f); } };
 })();
 </script>
 <script id="screens">
@@ -1575,34 +1978,45 @@ function Toast() {
   useEffect(() => { if (!t || t.kind === 'bad') return; const id = setTimeout(() => set(null), 4000); return () => clearTimeout(id); }, [t]);
   return t && html`<div class=${'toast ' + t.kind} role=${t.kind === 'bad' ? 'alert' : 'status'}><span>${t.text}</span><button type="button" onClick=${() => set(null)}>Close</button></div>`;
 }
+// Before a save, the checks look at the new figures. If one looks wrong, the app asks first. Nothing is saved until the answer is yes.
+// doubts(...) in part 7e finds them. sure(q, job) shows the question and runs the job after a yes.
+function useDoubt() {
+  const [ask, setAsk] = useState(null);
+  const sure = (all, job) => { // those with asked were answered already, so they are only marked as right
+    const q = all.filter((f) => !f.asked), run = async () => { const ok = await job(); if (ok && all.length) markRight(all); return ok; };
+    return q.length ? new Promise((answer) => setAsk({ q, yes: () => { setAsk(null); answer(run()); }, no: () => { setAsk(null); answer(false); } })) : run();
+  };
+  return [sure, ask && html`<${Doubt} q=${ask.q} onYes=${ask.yes} onNo=${ask.no} />`];
+}
 // Runs a save. The button stays locked until there is an answer, and a failure is always shown.
 function useSave() {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), [sure, doubt] = useDoubt();
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
-  const save = async (steps, done, after, note) => { // note = how the list of changes in the practice copy calls it
-    if (busy) return false;
+  const save = (steps, done, after, note) => (busy ? Promise.resolve(false) : sure(doubts(withSteps(steps)), () => run(steps, done, after, note)));
+  const run = async (steps, done, after, note) => { // note = how the list of changes in the practice copy calls it
     setBusy(true);
     try { await Store.commit(steps, note); if (after) after(); say(done || 'Saved'); return true; }
     catch (e) { say(e.message, 'bad'); return false; }
     finally { if (alive.current) setBusy(false); }
   };
-  return [save, busy];
+  return [save, busy, doubt];
 }
 
 // Runs a change that can be undone: { what, kind, lines, moves }. Whatever goes wrong, what was typed stays on the screen.
+// asked = the question about a rate that more than doubles was answered already. 'all' = no question at all.
 function useChange() {
-  const [busy, setBusy] = useState(false), [cut, setCut] = useState(null), alive = useRef(true);
+  const [busy, setBusy] = useState(false), [cut, setCut] = useState(null), alive = useRef(true), [sure, doubt] = useDoubt();
   useEffect(() => () => { alive.current = false; }, []);
-  const go = async (entry, done, after) => {
-    if (busy) return false;
+  const go = (entry, done, after, asked) => (busy ? Promise.resolve(false) : sure(entry.undo || asked === 'all' ? [] : doubts(tryMoves(entry.moves), asked), () => run(entry, done, after)));
+  const run = async (entry, done, after) => {
     setBusy(true);
     try { await Store.change(entry); if (after) after(); say(done || 'Saved'); return true; }
     catch (e) { if (e.code === 'offline' && alive.current) setCut([entry, done, after]); else say(e.message, 'bad'); return false; }
     finally { if (alive.current) setBusy(false); }
   };
-  const again = () => { const job = cut; setCut(null); go(...job); };
-  return [go, busy, cut && html`<${Pop} title="Not saved: no internet" onClose=${() => setCut(null)}><p>What you typed stays on the screen. Save again when the internet is back.</p><div class="row"><div class="grow"></div><button type="button" class="btn pri" onClick=${again}>Try again</button></div><//>`];
+  const again = () => { const job = cut; setCut(null); run(...job); };
+  return [go, busy, html`${doubt}${cut && html`<${Pop} title="Not saved: no internet" onClose=${() => setCut(null)}><p>What you typed stays on the screen. Save again when the internet is back.</p><div class="row"><div class="grow"></div><button type="button" class="btn pri" onClick=${again}>Try again</button></div><//>`}`];
 }
 
 // Inside a preview window the browser does not allow printing or downloads.
@@ -1610,7 +2024,7 @@ const inPreview = window.self !== window.top;
 
 /* ---------- pieces ---------- */
 const PATHS = {
-  packs: 'M4 6h16M4 12h16M4 18h10', products: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', subrecipes: 'M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3',
+  packs: 'M4 6h16M4 12h16M4 18h10', checks: 'M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5', products: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', subrecipes: 'M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3',
   ingredients: 'M12 21V9M12 9c0-3 2-5 5-5 0 3-2 5-5 5zM12 14c0-3-2-5-5-5 0 3 2 5 5 5zM12 18c0-3 2-5 5-5 0 3-2 5-5 5z', whatif: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   packing: 'M6 8h12l1 12H5zM9 8a3 3 0 0 1 6 0', changes: 'M4 5v5h5M4.6 10a8 8 0 1 1-.4 4M12 8v4.5l3 2', practice: 'M9 9h11v11H9zM5 15H4V4h11v1',
   settings: 'M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2M12 9a3 3 0 100 6 3 3 0 000-6z', find: 'M11 4.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM16 16l4.5 4.5', back: 'M15 5l-7 7 7 7',
@@ -1645,13 +2059,13 @@ function missingText(c, packs) {
   return packs.length === 1 ? names[0] + ' also uses it, but has data missing.' : packs.length <= 3 ? listed(names) + ' have data missing.' : plural(packs.length, 'more pack uses', 'more packs use') + ' it, but have data missing.';
 }
 // uses(pack): does this pack use what is being changed? Needed only to mention packs with missing data. by = 'cost' or 'profit', the middle column.
-function Effect({ c, after, mode, title = 'What this changes', first, uses, by = 'cost', note, chip, ready, children }) { // ready = the effect, if the page has worked it out already
+function Effect({ c, after, mode, title = 'What this changes', heads = ['Profit now', 'After'], first, uses, by = 'cost', note, chip, ready, children }) { // ready = the effect, if the page has worked it out already
   const e = useMemo(() => ready || Changes.effect(c, after, mode, uses), [c, after, mode]), [all, setAll] = useState(false);
   const rows = all ? e.rows : e.rows.slice(0, 8), rest = missingText(c, e.missing);
   const figure = (r) => { if (!r.was) return 'new'; if (!r.is) return DASH; const d = by === 'cost' ? r.dCost : r.y.profit - r.x.profit; return Math.abs(d) < 0.005 ? DASH : (d > 0 ? '+' : '') + money(d); };
   return html`<section class="card effect"><div class="row" style="padding:0 1.125rem;gap:.625rem"><h2>${title}</h2>${chip}<div class="grow"></div><span class="small mut">${mode === 'out' ? 'Outstation' : 'Local'}</span></div>
     <p style="padding:.375rem 1.125rem .25rem" role="status">${first ? first(e) : sumUp(e)}</p>
-    ${rows.length > 0 && html`<div class=${all && e.rows.length > 12 ? 'long' : ''}><table class="t low flat fx"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">${by === 'cost' ? 'Cost ₹' : 'Profit ₹'}</th><th scope="col" class="r wrap">Profit now</th><th scope="col" class="r">After</th></tr></thead><tbody>
+    ${rows.length > 0 && html`<div class=${all && e.rows.length > 12 ? 'long' : ''}><table class="t low flat fx"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">${by === 'cost' ? 'Cost ₹' : 'Profit ₹'}</th><th scope="col" class="r wrap">${heads[0]}</th><th scope="col" class="r">${heads[1]}</th></tr></thead><tbody>
       ${rows.map((r) => html`<tr key=${r.v.id}><td>${packLabel(after, r.v)}</td><td class="r">${figure(r)}</td><td class="r">${r.was ? pct(r.x.profitPct) : DASH}</td><td class="r">${r.is ? html`<${Pct} c=${after} v=${r.y.profitPct} />` : html`<${Chip} kind="bad">Missing<//>`}</td></tr>`)}</tbody></table></div>`}
     ${e.rows.length > 8 && html`<p style="padding:.5rem 1.125rem 0"><button type="button" class="link" onClick=${() => setAll(!all)}>${all ? 'Show only the first 8' : 'See all ' + e.rows.length + ' packs'}</button></p>`}
     ${(rest || note) && html`<p class="small mut" style="padding:.5rem 1.125rem 0">${[rest, typeof note === 'function' ? note(e) : note].filter(Boolean).join(' ')}</p>`}
@@ -1685,7 +2099,7 @@ function readRates(c, l, draft) {
     const badRate = blank ? had : !(rate > 0 || (rate === 0 && l === 'rms')), badGst = !(gst >= 0 && gst <= 40) || gst === '';
     const newRate = !badRate && !blank && (rate !== num(d.base.rate) || (rate === 0 && !c.set.zeroRateOk[id])), newGst = !badGst && gst !== num(d.base.gst), confirms = l === 'rms' && !badGst && gst === 0 && !!d.gstTyped && !c.set.zeroGstOk[id];
     if (badRate || badGst) wrong++;
-    const it = { id, name: r.name, unit: perUnit(l, r), was: num(d.base.rate), now: newRate ? rate : num(d.base.rate), gstWas: num(d.base.gst), gst: badGst ? num(d.base.gst) : gst, badRate, badGst, newRate, newGst, confirms, free: newRate && rate === 0, there: num(r[F]), moved: !Changes.same(d.base, rateBase(l, r)) };
+    const it = { id, name: r.name, unit: perUnit(l, r), was: num(d.base.rate), now: newRate ? rate : num(d.base.rate), gstWas: num(d.base.gst), gst: badGst ? num(d.base.gst) : gst, badRate, badGst, newRate, newGst, confirms, free: newRate && rate === 0, there: num(r[F]), moved: !Changes.same(d.base, rateBase(l, r)), back: newRate && Checks.isBack((Checks.lastStep(r.rateHistory, num(d.base.rate)) || {}).from, rate, Checks.LIMITS.jump) }; // back = the rate before this one, so a mistake is being corrected
     if (!(newRate || newGst || confirms || badRate || badGst)) continue;
     items.push(it);
     const from = {}, to = {};
@@ -1712,7 +2126,7 @@ function useAlreadySaved(l, c, draft, setDraft, busy) {
   const done = busy ? [] : Object.keys(draft || {}).filter((id) => { const r = l === 'rms' ? c.getRm(id) : c.getMat(id), d = draft[id]; return r && !Changes.same(d.base, rateBase(l, r)) && typed(d.rate) === num(r[RATE_OF[l]]) && typed(d.gst) === num(r.taxPct); });
   useEffect(() => { if (!done.length) return; const d = { ...draft }; done.forEach((i) => delete d[i]); setDraft(Object.keys(d).length ? d : null); say('Already saved.'); }, [done.join()]);
 }
-const odd = (i) => i.newRate && i.was > 0 && i.now > 0 && (i.now > 2 * i.was || i.now < i.was / 2);
+const odd = (i) => i.newRate && !i.back && i.was > 0 && i.now > 0 && (i.now > 2 * i.was || i.now < i.was / 2);
 const howFar = (i) => { const x = i.now / i.was; return x > 10 ? 'more than ten times that' : x > 1 ? tidy(x, 1) + ' times that' : x < 0.1 ? 'less than a tenth of that' : 'less than half of that'; };
 // Asks before unusual rates are saved, and when a rate was changed in another window in the meantime. Returns [ask, question on the screen].
 function useRateQuestions(l, read, draft, setDraft, save) {
@@ -1820,12 +2234,15 @@ const Totals = ({ r, children }) => html`<div class="totals"><div><span class="s
 
 const NOT_ADDED = { type: 'rm', item: '', qty: '', text: '' };
 const unfinished = (a) => !!a && !!(a.item || a.qty || (a.text || '').trim()); // something stands below the list that was not added yet
+// No item can stand in it twice, and the output can never be more than the input: Save stays off until that is right (see recipeProblem).
 // draft = { lines: [{ type, refId, refName, qty }], output, adding }. adding = what is chosen or typed below the list but not added yet. selfId = the sub-recipe being edited, so that it can never end up inside itself.
 function RecipeEdit({ c, draft, onChange, selfId, preview }) {
   const { item, qty, text } = { ...NOT_ADDED, ...draft.adding }, [type, setType] = useState((draft.adding || NOT_ADDED).type), [wrong, setWrong] = useState(false);
   const setAdding = (patch) => onChange({ ...draft, adding: { type, item, qty, text, ...patch } });
   const cursorTo = (id) => { const e = document.getElementById(id); if (e) e.focus(); }; // at once, so that no key is lost when typing fast
-  const used = new Set(draft.lines.map((l) => l.refId));
+  const used = new Set(draft.lines.map((l) => l.refId)), faults = faultsOf(draft);
+  // "Add together": the first of the lines gets the sum, the others go.
+  const together = (t) => { let first = true; onChange({ ...draft, lines: draft.lines.flatMap((l) => (l.refId !== t.refId ? [l] : first ? ((first = false), [{ ...l, qty: String(t.kg) }]) : [])) }); };
   const setLine = (i, patch) => onChange({ ...draft, lines: draft.lines.map((l, k) => (k === i ? { ...l, ...patch } : l)) });
   const rms = c.rms.filter((r) => !used.has(r.id)).sort(byName);
   const subs = c.subs.filter((s) => !used.has(s.id) && s.id !== selfId && !(selfId && c.wouldLoop(selfId, s.id))).sort(byName);
@@ -1838,9 +2255,11 @@ function RecipeEdit({ c, draft, onChange, selfId, preview }) {
   // Nothing found: say why, and look at the other kind too.
   const whyNot = (q) => {
     const other = type === 'rm' ? 'sub' : 'rm', there = askedFor(q).length ? offer[other].filter((x) => has(x.name, q)).length : 0;
-    const inList = askedFor(q).length ? preview.rows.find((r) => has(r.name, q)) : null, circle = type === 'sub' && c.subs.find((s) => !used.has(s.id) && !subs.includes(s) && has(s.name, q));
-    return html`${inList ? '\u201c' + inList.name + '\u201d is already in this recipe.' : circle ? (circle.id === selfId ? 'A sub-recipe cannot go into itself.' : '\u201c' + circle.name + '\u201d already uses this sub-recipe, so it cannot go into it.') : askedFor(q).length ? 'No ' + (type === 'sub' ? 'sub-recipe' : 'ingredient') + ' matches.' : 'There is nothing left to add.'}
-      ${there > 0 && html` <button type="button" class="link" onClick=${() => switchTo(other)}>Look in ${other === 'sub' ? 'sub-recipes' : 'ingredients'} (${there})</button>`}`;
+    const like = askedFor(q).length ? preview.rows.filter((r) => has(r.name, q)) : [], inList = like.find((r) => plainText(r.name).trim() === plainText(q).trim()) || (there ? null : like[0]), circle = type === 'sub' && c.subs.find((s) => !used.has(s.id) && !subs.includes(s) && has(s.name, q));
+    const look = there > 0 && html` <button type="button" class="link" onClick=${() => switchTo(other)}>Look in ${other === 'sub' ? 'sub-recipes' : 'ingredients'} (${there})</button>`;
+    if (inList) return html`<b>${inList.name}</b> is already in this recipe with ${kgText(inList.qty)}. <button type="button" class="link" onClick=${() => { setAdding({ item: '', text: '' }); cursorTo('kg-' + inList.refId); }}>Change the kg</button>${look}`;
+    return html`${circle ? (circle.id === selfId ? 'A sub-recipe cannot go into itself.' : '\u201c' + circle.name + '\u201d already uses this sub-recipe, so it cannot go into it.') : askedFor(q).length ? 'No ' + (type === 'sub' ? 'sub-recipe' : 'ingredient') + ' matches.' : 'There is nothing left to add.'}
+      ${look}`;
   };
   const add = () => {
     if (!item || !(typed(qty) > 0)) { setWrong(true); return cursorTo(item ? 'add-kg' : 'add-item'); }
@@ -1852,7 +2271,7 @@ function RecipeEdit({ c, draft, onChange, selfId, preview }) {
   return html`<div class="tbl"><table class="t low flat"><${RecipeHead} edit />
     <tbody>${draft.lines.length === 0 && html`<tr><td colspan="6" class="empty">Nothing added yet. Choose an item below.</td></tr>`}
     ${draft.lines.map((l, i) => { const r = preview.rows[i]; return html`<tr key=${l.refId + i}><th scope="row">${itemLink(r)}</th><td class="hide-s"><${Kind} type=${l.type} /></td>
-      <td class="r"><${Num} low style="width:5.5rem" aria-label=${'Quantity of ' + r.name + ' in kg'} value=${l.qty} wrong=${!(typed(l.qty) > 0)} onChange=${(v) => setLine(i, { qty: v })} /> kg</td>
+      <td class="r"><${Num} low id=${'kg-' + l.refId} style="width:5.5rem" aria-label=${'Quantity of ' + r.name + ' in kg'} value=${l.qty} wrong=${!(typed(l.qty) > 0)} onChange=${(v) => setLine(i, { qty: v })} /> kg</td>
       <td class="r hide-s">${r.rate === null ? html`<${Chip} kind="bad">No rate<//>` : money(r.rate)}</td><td class="r">${money(r.cost)}</td>
       <td class="r"><button type="button" class="x" aria-label=${'Remove ' + r.name} title="Remove" onClick=${() => onChange({ ...draft, lines: draft.lines.filter((_, k) => k !== i) })}>\u00d7</button></td></tr>`; })}</tbody></table></div>
   <div class="addbar"><${Seg} label="What to add" value=${type} options=${[['rm', 'Ingredient'], ['sub', 'Sub-recipe']]} onChange=${(v) => { switchTo(v); openList(); }} />
@@ -1860,14 +2279,18 @@ function RecipeEdit({ c, draft, onChange, selfId, preview }) {
       onText=${(v) => setAdding({ text: v, item: '' })} onPick=${(x, left) => { setWrong(false); setAdding({ item: x.id, text: '' }); if (!left) cursorTo('add-kg'); }} />
     <${Num} id="add-kg" style="width:5rem" placeholder="kg" aria-label="Quantity in kg" value=${qty} wrong=${(wrong || qty !== '') && !(typed(qty) > 0)} onChange=${(v) => setAdding({ qty: v })} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
     <button type="button" class=${'btn' + (item || qty ? ' pri' : '')} onClick=${add}>Add</button>${unfinished(draft.adding) && html`<button type="button" class="link quiet small" onClick=${() => { setWrong(false); setAdding({ item: '', qty: '', text: '' }); }}>Clear</button>`}</div>
-  <${Totals} r=${preview}><label class="small">Output in kg<br /><${Num} low style="width:6.25rem;font-weight:600;margin-top:.1875rem" value=${draft.output} wrong=${!(typed(draft.output) > 0)} onChange=${(v) => onChange({ ...draft, output: v })} /></label><//>
-  ${preview.yieldPct > 100 && draft.lines.every((l) => typed(l.qty) > 0) && html`<div style="padding:0 1rem .875rem"><div class="note warn"><span>The output is more than the input. Please check the kg.</span></div></div>`}`;
+  <${Totals} r=${preview}><label class="small">Output in kg<br /><${Num} low style="width:6.25rem;font-weight:600;margin-top:.1875rem" value=${draft.output} wrong=${!(typed(draft.output) > 0) || faults.above} onChange=${(v) => onChange({ ...draft, output: v })} /></label><//>
+  ${faults.twice.map((t) => html`<div key=${t.refId} style="padding:0 1rem .875rem"><div class="note bad"><span>${nameIn(c, t)} stands here ${t.times === 2 ? 'twice' : t.times + ' times'}. It cannot be saved like this.</span>${draft.lines.every((l) => l.refId !== t.refId || typed(l.qty) > 0) && html`<button type="button" class="btn" onClick=${() => together(t)}>Add together: ${kgText(t.kg)}</button>`}</div></div>`)}`;
 }
+const faultsOf = (draft) => Costing.recipeFaults(draft.lines.map((l) => ({ type: l.type, refId: l.refId, refName: l.refName, qtyKg: typed(l.qty) || 0 })), typed(draft.output) || 0);
+const nameIn = (c, l) => ((l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)) || {}).name || l.refName || l.name;
 const toLines = (bom) => list(bom).map((l) => ({ type: l.type === 'sub' ? 'sub' : 'rm', refId: l.refId, refName: l.refName || '', qty: show(l.qtyKg) }));
 const toBom = (c, lines) => lines.map((l) => ({ type: l.type, refId: l.refId, refName: ((l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)) || {}).name || l.refName, qtyKg: typed(l.qty) }));
 const previewOf = (c, draft, selfId, name) => c.preview(draft.lines.map((l) => ({ ...l, qtyKg: typed(l.qty) || 0 })), typed(draft.output) || 0, selfId, name);
 // Is the unsaved work the same as what is stored? That happens when a save went through but its answer got lost on the way.
 const sameRecipe = (draft, bom, output) => typed(draft.output) === num(output) && JSON.stringify(draft.lines.map((l) => [l.type, l.refId, typed(l.qty)])) === JSON.stringify(list(bom).map((l) => [l.type, l.refId, num(l.qtyKg)]));
+// Is the reason to be shown below the recipe? A new or changed one: always. A stored one: only if its output is above the input. Items that stand there twice have their own red box.
+const showProblem = (draft, isChanged) => { const f = faultsOf(draft); return !f.twice.length && (isChanged || f.above); };
 // What still stops a recipe from being saved, in words. '' = ready.
 function recipeProblem(c, draft, selfId) {
   const w = draft.adding;
@@ -1878,6 +2301,9 @@ function recipeProblem(c, draft, selfId) {
   if (!(typed(draft.output) > 0)) return 'Type the output in kg.';
   if (draft.lines.some((l) => !(l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)))) return 'One item was deleted. Remove it first.';
   if (selfId && draft.lines.some((l) => l.type === 'sub' && c.wouldLoop(selfId, l.refId))) return 'A sub-recipe in this list already uses this one, so they would go round in a circle.';
+  const f = faultsOf(draft);
+  if (f.twice.length) return '\u201c' + nameIn(c, f.twice[0]) + '\u201d stands here twice. Add the lines together first.';
+  if (f.above) return 'The output cannot be more than the input of ' + kgText(f.inKg) + '. Is an item missing, for example oil or water?';
   return '';
 }
 
@@ -2055,7 +2481,7 @@ function useDetail(id) {
 const rowGo = (href) => (e) => { if (!e.target.closest('a,button')) location.hash = href; };
 
 /* ---------- products ---------- */
-const recipeMark = (p) => Costing.recipeMark(p.batchOutputKg, p.bom); // to notice a later change in the old app
+const recipeMark = Costing.markOf; // to notice a later change in the old app
 function Products({ c, id, mode }) {
   const [q, setQ] = useKept('products.q', ''), [type, setType] = useKept('products.type', 'all');
   const [printing, setPrinting] = useState(null);
@@ -2083,7 +2509,7 @@ const nothingNew = (d, bom, output, s) => !unfinished(d.adding) && (d.rev || 0) 
 function ProductDetail({ c, id, mode, onPrint }) {
   const p = c.getProduct(id), ver = c.getVersion(id) || null, r = c.product(id);
   const [draft, setDraft] = useDraft('recipe:' + id);
-  const [save, busy] = useSave();
+  const [save, busy, doubt] = useSave();
   const [ask, setAsk] = useState('');
   const packs = c.packs.filter((v) => v.productId === id).sort((a, b) => num(a.mrp) - num(b.mrp) || num(a.fillWeightG) - num(b.fillWeightG));
   // While the recipe is being changed, the packs below are worked out with what is typed, not with what is stored.
@@ -2112,14 +2538,14 @@ function ProductDetail({ c, id, mode, onPrint }) {
     ${parkedVer && html`<p class="small mut" style="padding:0 1rem .75rem">This is the old app\u2019s recipe. This app\u2019s version is kept${draft ? ', with your unsaved changes' : ''}. Choose \u201cThis app\u201d to see or change it.</p>`}
     ${changedInOld && html`<div style="padding:0 1rem .75rem"><div class="note warn"><span>The recipe was changed in the old app after this version was made.</span><button type="button" class="btn" onClick=${() => setDraft({ ...now, mark: recipeMark(p) })}>Keep mine</button><button type="button" class="btn" onClick=${() => setAsk('restart')}>Start from the old one</button></div></div>`}
     ${now ? html`<${RecipeEdit} c=${c} draft=${now} onChange=${(d) => { const n = { ...now, ...d }; setDraft(ver && nothingNew(n, ver.bom, ver.batchOutputKg, ver) ? null : n); }} preview=${pre} />
-        ${draft && problem && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}
+        ${problem && showProblem(now, !!draft) && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}
         <details style="padding:0 1rem .875rem"><summary class="small mut" style="cursor:pointer">Old app\u2019s recipe: ${oldCost.cost === null ? 'missing data' : RS + money(oldCost.cost) + ' per kg'}</summary><div style="margin-top:.5rem"><${RecipeView} rows=${oldCost.rows} /></div></details>`
       : html`<${RecipeView} rows=${r.rows} /><${Totals} r=${r} />`}
     ${p.notes && html`<p class="small mut" style="padding:0 1rem .875rem;white-space:pre-wrap">Note: ${p.notes}</p>`}</section></fieldset>
     ${(now ? pre.faults.filter((f) => f.go) : r.faults).length > 0 && html`<${Faults} items=${(now ? pre.faults.filter((f) => f.go) : r.faults).map((f) => ({ ...f, go: f.go === '#/products/' + id ? '' : f.go }))} />`}
     <section class="card tbl"><table class="t low flat"><thead><tr><th scope="col">Packs, ${mode === 'out' ? 'outstation' : 'local'}${trying ? html` <${Chip} kind="warn">with your unsaved recipe<//>` : ''}</th><th scope="col" class="r">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Profit %</th></tr></thead><tbody>
       ${packs.map((v) => { const x = cp.pack(v.id, mode); return html`<tr key=${v.id} class="go" onClick=${rowGo('#/pack/' + v.id)}><th scope="row"><a href=${'#/pack/' + v.id}>${RS + tidy(num(v.mrp))}</a> <span class="small">${packDetail(v)}</span></th><td class="r">${money(x.cost)}</td><td class="r">${price(num(v.sellingPricePerUnit) - num(v.scheme))}</td><td class="r">${x.ok ? html`<${Flag} x=${x} /><${Pct} c=${c} v=${x.profitPct} />` : html`<${Chip} kind="bad">Missing<//>`}</td></tr>`; })}
-      ${!packs.length && html`<tr><td colspan="4" class="empty">No packs yet. Add them in the old app.</td></tr>`}</tbody></table></section>
+      ${!packs.length && html`<tr><td colspan="4" class="empty">No packs yet. Add them in the old app.</td></tr>`}</tbody></table></section>${doubt}
     ${ask === 'discard' && html`<${Ask} title="Discard your changes?" text="The changes you typed for this recipe will be lost." yes="Discard" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(null); }} />`}
     ${ask === 'restart' && html`<${Ask} title="Start from the old recipe?" text="This version will be replaced on screen by the old app\u2019s recipe. It is saved only when you press Save." yes="Start again" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(fromOld()); }} />`}
     ${ask === 'delete' && html`<${Ask} title="Delete this version?" text=${'The costing of ' + p.name + ' will use the old app\u2019s recipe. The old recipe is not touched.'} yes="Delete" onNo=${() => setAsk('')} onYes=${async () => { setAsk(''); await save([{ list: 'newRecipes', id, rev: ver.rev, remove: true }], 'Version deleted', () => setDraft(null)); }} />`}`;
@@ -2155,7 +2581,7 @@ function SubView({ c, id, onPrint }) { // a sub-recipe of the old app: to look a
   const s = c.getSub(id), x = c.sub(id);
   const [fresh, setFresh] = useDraft('sub:new');
   const [ask, setAsk] = useState(false);
-  const copy = () => { setFresh({ name: s.name + ' (new)', type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg), rev: 0, copyOf: id, mark: Costing.recipeMark(s.outputKg, s.bom) }); location.hash = '#/subrecipes/new'; };
+  const copy = () => { setFresh({ name: s.name + ' (new)', type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg), rev: 0, copyOf: id, mark: Costing.markOf(s) }); location.hash = '#/subrecipes/new'; };
   return html`<section class="card"><div class="head"><h2 class="big">${s.name}</h2><span class="small mut">Old app, view only</span><div class="grow"></div><button type="button" class="btn low" onClick=${() => onPrint([{ kind: 'sub', id }])}>Print</button><button type="button" class="btn pri low" onClick=${() => (fresh && fresh.lines.length ? setAsk(true) : copy())}>Make a copy to change</button></div>
       <${RecipeView} rows=${x.rows} /><${Totals} r=${x} /></section><${Faults} items=${x.faults.map((f) => ({ ...f, go: f.go === '#/subrecipes/' + id ? '' : f.go }))} /><${UsedIn} c=${c} id=${id} />
     ${ask && html`<${Ask} title="Replace the unsaved one?" text=${'\u201c' + (fresh.name.trim() || 'New sub-recipe') + '\u201d is not saved yet. Making this copy will replace it.'} yes="Replace" onNo=${() => setAsk(false)} onYes=${() => { setAsk(false); copy(); }} />`}`;
@@ -2163,7 +2589,7 @@ function SubView({ c, id, onPrint }) { // a sub-recipe of the old app: to look a
 function SubEdit({ c, id, onPrint, mode }) { // a sub-recipe of this app, or any sub-recipe in the practice copy: change, save, print, delete
   const isNew = id === 'new', s = isNew ? null : c.getSub(id);
   const [draft, setDraft] = useDraft('sub:' + id);
-  const [save, busy] = useSave(), [go, busy2, cut] = useChange();
+  const [save, busy, doubt] = useSave(), [go, busy2, cut] = useChange();
   const [ask, setAsk] = useState('');
   const d = draft || (s ? { name: s.name, type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg), rev: s.rev || 0, copyOf: s.copyOf || null, mark: s.mark || null } : { name: '', type: 'blending', lines: [], output: '', rev: 0 });
   const change = (patch) => { const n = { ...d, ...patch }; setDraft(s && nothingNew(n, s.bom, s.outputKg, s) && n.name === s.name && n.type === (s.type || 'frying') && (n.copyOf || null) === (s.copyOf || null) ? null : n); };
@@ -2189,7 +2615,7 @@ function SubEdit({ c, id, onPrint, mode }) { // a sub-recipe of this app, or any
     if (await save([{ list: 'newSubs', id: to, rev: d.rev, data }], 'Sub-recipe saved', () => setDraft(null)) && isNew) location.replace('#/subrecipes/' + to);
   };
   const nested = d.lines.some((l) => l.type === 'sub'), named = isNew ? [] : c.namedIn(id);
-  const source = d.copyOf ? c.getSub(d.copyOf) : null, sourceMark = source ? Costing.recipeMark(source.outputKg, source.bom) : '', sourceChanged = !!source && !!d.mark && d.mark !== sourceMark;
+  const source = d.copyOf ? c.getSub(d.copyOf) : null, sourceMark = source ? Costing.markOf(source) : '', sourceChanged = !!source && !!d.mark && d.mark !== sourceMark;
   return html`<fieldset class="lock" disabled=${busy || busy2}><section class="card"><div class="head"><input class="inp" style="flex:1 1 12rem;font-size:1.0625rem;font-weight:600" aria-label="Name of the sub-recipe" placeholder="Name of the sub-recipe" value=${d.name} onInput=${(e) => change({ name: e.target.value })} />
         <${Pick} label="Process" value=${d.type} options=${PROCESSES} onChange=${(v) => change({ type: v })} /></div>
       <div class="head" style="padding-top:0">${nested && html`<${Chip}>Uses another sub-recipe<//>`}${draft && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div>
@@ -2199,9 +2625,9 @@ function SubEdit({ c, id, onPrint, mode }) { // a sub-recipe of this app, or any
         ${!c.merged && html`<button type="button" class="btn pri low" disabled=${busy || !draft || !!problem} onClick=${doSave}>${busy ? 'Saving\u2026' : 'Save'}</button>`}</div>
       ${sourceChanged && html`<div style="padding:0 1rem .75rem"><div class="note warn"><span>This is a copy of \u201c${source.name}\u201d, which was changed in the old app later.</span><button type="button" class="btn" onClick=${() => change({ mark: sourceMark })}>Keep mine</button><button type="button" class="btn" onClick=${() => setAsk('restart')}>Copy it again</button></div></div>`}
       <${RecipeEdit} c=${c} draft=${d} selfId=${selfId} onChange=${change} preview=${pre} />
-      ${draft && problem && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section></fieldset>
+      ${problem && showProblem(d, !!draft) && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section></fieldset>
     ${d.lines.length > 0 && html`<${Faults} items=${pre.faults.filter((f) => f.go)} />`}
-    ${c.merged && (draft || isNew) && html`<${Effect} c=${c} after=${after || c} mode=${mode} uses=${isNew ? undefined : usersOf(c, [id])} first=${isNew ? () => 'A new sub-recipe changes no pack until a recipe uses it.' : problem ? () => 'Finish the recipe above first.' : undefined}><${SaveBar} save=${isNew ? 'Save sub-recipe' : 'Save'} busy=${busy2} off=${!!problem || !moves.length} onSave=${doSave} onDiscard=${() => (draft ? setAsk('discard') : (location.hash = '#/subrecipes'))} /><//>`}${cut}
+    ${c.merged && (draft || isNew) && html`<${Effect} c=${c} after=${after || c} mode=${mode} uses=${isNew ? undefined : usersOf(c, [id])} first=${isNew ? () => 'A new sub-recipe changes no pack until a recipe uses it.' : problem ? () => 'Finish the recipe above first.' : undefined}><${SaveBar} save=${isNew ? 'Save sub-recipe' : 'Save'} busy=${busy2} off=${!!problem || !moves.length} onSave=${doSave} onDiscard=${() => (draft ? setAsk('discard') : (location.hash = '#/subrecipes'))} /><//>`}${cut}${doubt}
     ${!isNew && html`<${UsedIn} c=${c} id=${id} />`}
     ${ask === 'discard' && html`<${Ask} title="Discard your changes?" text="What you typed here will be lost." yes="Discard" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(null); if (isNew) location.hash = '#/subrecipes'; }} />`}
     ${ask === 'restart' && source && html`<${Ask} title="Copy it again?" text=${'The list on screen will be replaced by \u201c' + source.name + '\u201d as it is now in the old app. It is saved only when you press Save.'} yes="Copy again" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); change({ lines: toLines(source.bom), output: show(source.outputKg), mark: sourceMark }); }} />`}
@@ -2211,7 +2637,8 @@ function SubEdit({ c, id, onPrint, mode }) { // a sub-recipe of this app, or any
 }
 
 /* ---------- ingredients ---------- */
-function Ingredients({ c, id, mode }) {
+function Ingredients({ c, id: asked, mode }) {
+  const id = c.doubles.get(asked) || asked, twins = useMemo(() => Twins.groups(c.rms, (Store.get().data.doubles || {}).apart).length, [c]); // a merged ingredient: show the one that stands for it
   const e = useIngredientRates(c), making = c.merged && id === 'new';
   const [q, setQ] = useKept('rm.q', ''), [only, setOnly] = useKept('rm.only', false);
   const [save, busy] = useSave();
@@ -2225,15 +2652,16 @@ function Ingredients({ c, id, mode }) {
   const r = pick && !making ? c.getRm(pick) : null, state = r && c.check(r), hist = r ? newestFirst(r.rateHistory) : [];
   const newRate = (i) => c.merged && e.read.items.find((x) => x.id === i && x.newRate);
   return html`<${Top} title="Ingredients"><${Find} label="Search ingredients" value=${q} onChange=${setQ} /><button type="button" class="pill" style="height:2.5rem;border-radius:.5rem" aria-pressed=${String(only)} onClick=${() => setOnly(!only)}>Only items to check <i>${todo}</i></button>${c.merged && html`<a class="btn" href="#/ingredients/many">Change many rates</a><a class="btn pri" href="#/ingredients/new">New ingredient</a>`}<//>
+    ${twins > 0 && html`<div class="note warn"><span>${twins === 1 ? 'Two ingredients in this list may be the same.' : twins + ' groups of ingredients in this list may be the same.'}</span><a class="btn" href="#/ingredients/doubles">Have a look</a></div>`}
     <div class="fit"><div class="split wide-left"><section class="card tbl"><table class="t low"><thead><tr><th scope="col">Ingredient</th><th scope="col" class="r">Rate ₹/kg</th><th scope="col" class="r">GST</th><th scope="col" class="r hide-s">Rate changed</th><th scope="col" class="r" title="Products that use it, directly or through a sub-recipe">Used in</th></tr></thead><tbody>
       ${making && html`<tr key="new" class="go" aria-selected="true"><th scope="row">${((drafts.get('rm:new') || {}).name || '').trim() || 'New ingredient'}</th><td class="r">${DASH}</td><td class="r">${DASH}</td><td class="r hide-s"><${Chip} kind="warn">Not saved<//></td><td class="r">${DASH}</td></tr>`}
       ${rows.map(({ r: i, todo: t, used, when }) => html`<tr key=${i.id} class="go" aria-selected=${String(i.id === pick)} onClick=${rowGo('#/ingredients/' + i.id)}><th scope="row"><a href=${'#/ingredients/' + i.id}>${i.name}</a></th>
         <td class="r wrap">${newRate(i.id) ? html`<span class="num mut">${num(i.currentRate) > 0 ? money(num(i.currentRate)) : 'none'} \u2192</span> <b class="num" style="color:var(--pri)">${money(newRate(i.id).now)}</b>` : t === 'rate' ? html`<${Chip} kind="bad">No rate<//>` : money(num(i.currentRate))}</td>
         <td class="r">${t === 'gst' ? html`${only && html`<button type="button" class="link small" style="margin-right:.625rem" disabled=${busy} onClick=${() => confirm('zeroGstOk', i.id, true, i.name + ': 0% confirmed')}>0% is right</button>`}<${Chip} kind="warn">0% · check<//>` : tidy(num(i.taxPct)) + '%'}</td>
         <td class="r mut hide-s">${when ? dateText(when) : DASH}</td><td class="r">${used}</td></tr>`)}
-      ${!rows.length && html`<tr><td colspan="5" class="empty">${only && !q ? 'Nothing left to check.' : 'No ingredient matches.'}</td></tr>`}</tbody></table></section>
+      ${!rows.length && html`<tr><td colspan="5" class="empty">${only && !q ? 'Nothing left to check.' : 'No ingredient matches.'}</td></tr>`}</tbody></table>${!twins && html`<p class="small mut" style="padding:.625rem .875rem .75rem;border-top:1px solid var(--line)">The same ingredient twice? <a class="link" href="#/ingredients/doubles">Merge double ingredients</a></p>`}</section>
       <div class="stack stick" ref=${ref}>${making ? html`<${NewIngredient} c=${c} />` : !r ? html`<div class="card empty">${pick ? 'This ingredient is no longer ' + (c.merged ? 'there.' : 'in the old app.') : 'Choose an ingredient.'}</div>` : c.merged ? html`<${IngredientEdit} key=${r.id} c=${c} r=${r} mode=${mode} e=${e} confirm=${confirm} />` : html`
-        <section class="card pad"><h2 class="big">${r.name}</h2><div class="row" style="gap:1.75rem;margin-top:.625rem"><div><span class="small mut">Rate without GST</span><div class="big-n num">${num(r.currentRate) > 0 ? RS + price(num(r.currentRate)) : c.set.zeroRateOk[r.id] ? 'Free' : 'No rate'}</div></div><div><span class="small mut">GST</span><div class="big-n num">${tidy(num(r.taxPct))}%</div></div></div>
+        <section class="card pad"><h2 class="big">${r.name}</h2><${AlsoHolds} c=${c} id=${r.id} /><div class="row" style="gap:1.75rem;margin-top:.625rem"><div><span class="small mut">Rate without GST</span><div class="big-n num">${num(r.currentRate) > 0 ? RS + price(num(r.currentRate)) : c.set.zeroRateOk[r.id] ? 'Free' : 'No rate'}</div></div><div><span class="small mut">GST</span><div class="big-n num">${tidy(num(r.taxPct))}%</div></div></div>
           ${state === 'rate' && html`<div class="note bad" style="margin-top:.75rem"><span>Every pack that uses this has its profit hidden. Enter the rate in the old app.</span><button type="button" class="btn" disabled=${busy} onClick=${() => confirm('zeroRateOk', r.id, true, r.name + ' is marked as free')}>It really costs nothing</button></div>`}
           ${state === 'gst' && html`<div class="note warn" style="margin-top:.75rem"><span>Does your purchase bill show GST on this? If yes, correct it in the old app. If not, confirm it here.</span><button type="button" class="btn" disabled=${busy} onClick=${() => confirm('zeroGstOk', r.id, true, r.name + ': 0% confirmed')}>Yes, it is really 0%</button></div>`}
           ${!(num(r.taxPct) > 0) && c.set.zeroGstOk[r.id] && html`<p class="small mut" style="margin-top:.75rem">0% GST confirmed. <button type="button" class="link quiet" disabled=${busy} onClick=${() => confirm('zeroGstOk', r.id, false, 'Marked to check again')}>Check again</button></p>`}
@@ -2407,7 +2835,7 @@ function Packing({ c, id, mode }) {
   useEffect(() => { if (c.mats.length && !byItself && drafts.has('first')) putDraft('first', null); }, [c]); // the list was saved, here or in another window
   const pick = id === 'new' || (id && c.getMat(id)) ? id : !id && rows[0] ? rows[0].id : id, ref = useDetail(id), m = pick && pick !== 'new' ? c.getMat(pick) : null, n = m ? users.get(m.id) || 0 : 0;
   const done = () => { setDraft(null); setBy({}); };
-  const [save, question] = useRateQuestions('mats', read, draft, setDraft, () => go({ what: read.count === 1 && read.items[0] ? typeName(c.getMat(read.items[0].id)) : read.what, kind: 'packing', lines: read.lines, moves: read.moves }, read.count === 1 ? 'Saved' : read.save.slice(5) + ' saved', done));
+  const [save, question] = useRateQuestions('mats', read, draft, setDraft, () => go({ what: read.count === 1 && read.items[0] ? typeName(c.getMat(read.items[0].id)) : read.what, kind: 'packing', lines: read.lines, moves: read.moves }, read.count === 1 ? 'Saved' : read.save.slice(5) + ' saved', done, true));
   useAlreadySaved('mats', c, draft, setDraft, busy);
   // "All by %": works out the new rate of every type in the group from the stored one.
   const allBy = (kind, s) => {
@@ -2572,7 +3000,7 @@ const usersOf = (c, ids) => { const p = new Set(ids.flatMap((i) => c.reach(i).pr
 function useIngredientRates(c) {
   const [draft, setDraft] = useDraft('rms'), [go, busy, cut] = useChange(), read = useMemo(() => readRates(c, 'rms', draft), [c, draft]);
   const after = useMemo(() => (read.moves.length ? withMoves(read.moves) : null), [c, read]);
-  const [save, question] = useRateQuestions('rms', read, draft, setDraft, () => go({ what: read.what, kind: 'rates', lines: read.lines, moves: read.moves }, read.count === 1 ? 'Saved' : read.save.slice(5) + ' saved', () => setDraft(null)));
+  const [save, question] = useRateQuestions('rms', read, draft, setDraft, () => go({ what: read.what, kind: 'rates', lines: read.lines, moves: read.moves }, read.count === 1 ? 'Saved' : read.save.slice(5) + ' saved', () => setDraft(null), true));
   const box = (mode) => html`<${Effect} c=${c} after=${after || c} mode=${mode} uses=${usersOf(c, Object.keys(draft || {}))} first=${after ? undefined : () => (read.wrong ? 'Correct the red box first.' : 'Nothing new yet.')}><${SaveBar} save=${read.save} busy=${busy} off=${!read.moves.length || read.wrong > 0} onSave=${save} onDiscard=${() => setDraft(null)} /><//>`;
   return { draft, setDraft, read, go, busy, box, extra: html`${question}${cut}` };
 }
@@ -2671,7 +3099,7 @@ function ProductEdit({ c, id, mode, onPrint }) {
       <div class="fs" style="margin:0;padding:.25rem 1rem .875rem"><${Fld} text label="Name" grow="2 1 12.5rem" value=${d.name} wrong=${!!twin} onChange=${(v) => change({ name: v })} was=${stored && d.name.trim() !== p.name && 'Now ' + p.name} /><${Sel} label="Type" grow="1 1 9.5rem" value=${d.type} options=${Object.entries(TYPES)} onChange=${(v) => change({ type: v })} was=${stored && d.type !== stored.type && 'Now ' + TYPES[stored.type]} /><${Fld} text label="Sub-variety" grow="1 1 8rem" value=${d.sub} onChange=${(v) => change({ sub: v })} was=${stored && d.sub.trim() !== stored.sub && 'Now ' + (stored.sub || 'none')} /></div>
       <div style="border-top:1px solid var(--line)"><${RecipeEdit} c=${c} draft=${d} onChange=${change} preview=${pre} /></div>
       <div style="padding:0 1rem .875rem"><label class="f">Note for the recipe sheet<textarea class="inp" rows="1" value=${d.notes} onInput=${(e) => change({ notes: e.target.value })}></textarea></label></div>
-      ${draft && problem && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section>
+      ${problem && showProblem(d, !!draft) && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section>
     ${d.lines.length > 0 && html`<${Faults} items=${pre.faults.filter((f) => f.go)} />`}
     ${!isNew && draft && html`<${Effect} c=${c} after=${after} mode=${mode} uses=${(v) => v.productId === id}><${SaveBar} save="Save product" busy=${busy} off=${!!problem || !moves.length} onSave=${save} onDiscard=${() => setAsk({ kind: 'discard' })} /><//>`}
     ${table(isNew && html`<div class="row" style="padding:.75rem 1rem 1rem;gap:.625rem;border-top:1px solid var(--line)"><${SaveBar} save=${'Save product' + (d.packs.length ? ' and ' + plural(d.packs.length, 'pack') : '')} busy=${busy} off=${!!problem} onSave=${save} onDiscard=${() => (draft ? setAsk({ kind: 'discard' }) : discard())} /></div>`)}</fieldset>${cut}
@@ -2873,8 +3301,8 @@ function ChangesPage({ c, id, mode }) {
   const undo = () => go({ what: e.what, kind: e.kind, undo: e.id, moves: back.moves, lines: list(e.lines).map((l) => (Array.isArray(l) && l[1] ? [l[0], String(l[2]).replace(/ (per kg|each)$/, ''), l[1] + (/ (per kg|each)$/.exec(l[2]) || [''])[0]] : l)) }, 'Undone');
   const place = e && e.moves.length === 1 && !e.moves[0].add ? { rms: '#/ingredients/', mats: '#/packing/', products: '#/products/', subs: '#/subrecipes/', packs: '#/pack/' }[e.moves[0].list] : '', there = place && Changes.find(st.data, e.moves[0].list, e.moves[0].id), open = there && !there.removed ? place + e.moves[0].id : '';
   return html`<${Top} title="Changes"><${Find} label="Search changes" value=${q} onChange=${setQ} />${c.merged && html`<${Pick} label="Show" value=${kind} options=${SHOW} onChange=${setKind} />`}<//>
-    ${!c.merged && html`<div class="note"><span>This list holds what you change in your packing materials. In the practice copy it holds every change.</span></div>`}
-    ${!log.length ? html`<div class="card empty">Nothing changed yet. ${c.merged ? 'Every save in this practice copy will stand here, and can be undone.' : html`Every save under <a class="link" href="#/packing">Packing materials</a> will stand here, and can be undone.`}</div>` : html`<div class="fit"><div class="split wide-left"><section class="card tbl"><table class="t"><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Change</th></tr></thead><tbody>
+    ${!c.merged && html`<div class="note"><span>This list holds what you change in your packing materials, and the ingredients you merge. In the practice copy it holds every change.</span></div>`}
+    ${!log.length ? html`<div class="card empty">Nothing changed yet. ${c.merged ? 'Every save in this practice copy will stand here, and can be undone.' : html`Every save under <a class="link" href="#/packing">Packing materials</a> and <a class="link" href="#/ingredients/doubles">Double ingredients</a> will stand here, and can be undone.`}</div>` : html`<div class="fit"><div class="split wide-left"><section class="card tbl"><table class="t"><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Change</th></tr></thead><tbody>
       ${rows.map((x) => { const u = off.get(x.id), l = list(x.lines).map(lineText); return html`<tr key=${x.id} class=${'go top' + (u ? ' faint' : '')} aria-selected=${String(x.id === pick)} onClick=${rowGo('#/changes/' + x.id)}><td class="mut">${whenText(x.at)}</td><th scope="row"><a href=${'#/changes/' + x.id}>${title(x)}</a></th><td>${l.slice(0, 4).map((t, i) => html`<div key=${i}>${t}</div>`)}${l.length > 4 && html`<div class="mut">and ${l.length - 4} more</div>`}${u && html`<div style="margin-top:.25rem"><${Chip}>Undone ${whenText(u.at).startsWith('Today') || whenText(u.at).startsWith('Yest') ? whenText(u.at).split(',')[0].toLowerCase() : 'on ' + whenText(u.at).split(',')[0]}<//></div>`}</td></tr>`; })}
       ${!rows.length && html`<tr><td colspan="3" class="empty">No change matches.</td></tr>`}</tbody></table></section>
       <div class="stack stick" ref=${ref}>${e && html`<section class="card pad"><h2 class="big">${title(e)}</h2><p class="small mut" style="margin:.125rem 0 .375rem">${whenText(e.at).replace(/^(Today|Yesterday), /, (x) => 'Changed ' + x.toLowerCase().replace(', ', ' at ')).replace(/^(\d)/, 'Changed on $1')}</p>
@@ -2882,6 +3310,277 @@ function ChangesPage({ c, id, mode }) {
         ${gone ? html`<section class="card pad"><p>This was undone ${whenText(gone.at).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}. To bring it back, undo the undoing: <a class="link" href=${'#/changes/' + gone.id}>open it</a>.</p></section>`
           : back.stop ? html`<section class="card pad"><h2>Undo</h2><p style="margin-top:.375rem">Not possible now. ${back.stop}</p></section>`
           : html`<${Effect} c=${c} after=${back.after} mode=${mode} title="What undoing changes" note=${(back.later.length ? listed([...new Set(back.later.map((m) => m.name || 'One item'))].slice(0, 4)) + (back.later.length > 4 ? ' and others' : '') + ' changed again later and stay' + (back.later.length === 1 ? 's' : '') + ' as now. ' : '') + 'Undoing is listed as a change too, so you can also undo that.'}><button type="button" class="btn pri" style="flex:1" disabled=${busy} onClick=${undo}>${busy ? 'Saving…' : 'Undo this change'}</button><//>`}`}</div></div></div>`}${cut}`;
+}
+
+/* =====================================================================
+   7e. PAGE: Checks, with its rules, the alerts, and the question before a doubtful figure is saved
+   ===================================================================== */
+const checkOptions = (data, mode) => { const k = data.checks || {}, d = data.doubles || {}; return { today: today(), typeOf, mode, limits: k.limits, off: k.off, apart: d.apart, links: d.links, rms: data.rms }; };
+const NEVER_RIGHT = ['above', 'double', 'missing', 'copy']; // these are mistakes or gaps in any case, so there is no "It's right"
+const howMany = (f) => (f.rows ? f.rows.length : f.items ? f.items.length : 1);
+const packById = (c, id) => { const v = c.getPack(id); return v ? packLabel(c, v) : 'A pack'; };
+const span = (a, b, d = 0) => (a === b ? tidy(a, d) : tidy(a, d) + ' to ' + tidy(b, d));
+const minus = (n, d = 1) => (n < 0 ? MINUS : '') + tidy(Math.abs(n), d);
+const kinds = { ingredients: ['getRm', 'ingredient'], subrecipes: ['getSub', 'recipe'], products: ['getProduct', 'recipe'], packing: ['getMat', 'type'], pack: ['getPack', 'pack'], settings: ['', 'settings'] };
+const placeOf = (go) => { const [, page, id] = String(go || '').split('/'); return { page, id, kind: kinds[page] || ['', 'page'] }; };
+function rateMove(f) { // "10 times the old one", "+40%"
+  return f.factor >= 2 ? (f.to > f.from ? tidy(f.factor, 1) + ' times the old one' : 'only ' + tidy((f.to / f.from) * 100, 0) + '% of the old one') : (f.pct > 0 ? '+' : MINUS) + tidy(Math.abs(f.pct), 0) + '%';
+}
+
+/* ---------- one finding in words: where it is, and what looks wrong ---------- */
+function checkText(c, f) {
+  const thing = f.mat ? typeName(f.mat) : f.name, at = f.pack ? packLabel(c, f.pack) : thing, first = f.rows && f.rows.length === 1 ? f.rows[0] : null, several = f.rows && (first ? packById(c, first.id) : plural(f.rows.length, 'pack'));
+  switch (f.rule) {
+    case 'jump': return [at, 'Rate ' + RS + price(f.from) + ' \u2192 ' + RS + price(f.to) + ', ' + rateMove(f) + '.'];
+    case 'old': return [at, f.works ? 'Last changed ' + f.days + ' days ago.' : 'Rate is ' + f.days + ' days old.'];
+    case 'twin': return f.merged ? [at, '\u201c' + f.merged + '\u201d was merged into it, but got a new rate in the old app: ' + RS + price(f.from) + ' \u2192 ' + RS + price(f.to) + '. It does not count here.'] : [at, (f.twins.length === 2 ? 'Twice' : f.twins.length + ' times') + ' in the list: ' + f.twins.map((t) => t.name + ' ' + RS + price(t.rate)).join(', ') + '.'];
+    case 'above': return [at, 'Output of ' + kgText(f.outKg) + ' from only ' + kgText(f.inKg) + ' of input.'];
+    case 'double': return [at, '\u201c' + f.item + '\u201d stands in it ' + (f.times === 2 ? 'twice' : f.times + ' times') + '.'];
+    case 'low': return [at, 'Only ' + kgText(f.outKg) + ' come out of ' + kgText(f.inKg) + ', ' + pct((f.outKg / f.inKg) * 100) + '.'];
+    case 'share': return [at, kgText(f.kg) + ' ' + f.item + ' is ' + tidy(f.share, 1) + '% of the recipe. Similar recipes: ' + span(f.low, f.high, 1) + '%.'];
+    case 'copy': return [at, f.product ? 'The recipe was changed in the old app after this app\u2019s version was made.' : 'It is a copy of \u201c' + f.original + '\u201d, which was changed in the old app later.'];
+    case 'missing': {
+      const { id, kind, page } = placeOf(f.go), rec = !f.pack && kind[0] && c[kind[0]](id), name = f.pack ? at : page === 'settings' ? 'Settings' : rec ? (kind[0] === 'getMat' ? typeName(rec) : rec.name) : 'Missing', raw = name && f.text.startsWith(name + ' ') ? f.text.slice(name.length + 1) : f.text;
+      const text = cap(raw.replace(/^has (no|an?) /, (x, w) => cap(w) + ' ')), n = f.packs.length;
+      return [name, text + (f.pack ? ', so the pack has no profit figure.' : ', so ' + (n === 1 ? packById(c, f.packs[0]) + ' has' : n + ' packs have') + ' no profit figure.')];
+    }
+    case 'gst': return [plural(f.items.length, 'ingredient'), '0% GST that you have not confirmed.'];
+    case 'fit': return [at, f.what === 'weight' ? grams(f.is) + ' in a pouch. Similar packs: ' + (f.low === f.high ? grams(f.low) : f.high < 1000 ? tidy(f.low) + ' to ' + grams(f.high) : grams(f.low) + ' to ' + grams(f.high)) + '.' : f.what === 'film' ? tidy(f.is) + ' pouches from 1 kg of laminate. Similar packs: ' + span(f.low, f.high) + '.' : tidy(f.is) + ' pouches in a ' + unitOf(f.pack) + '. Similar packs: ' + span(f.low, f.high) + '.'];
+    case 'perkg': return [at, 'Costs ' + RS + money(f.is, 0) + ' per kg, the smaller ' + RS + tidy(num(f.small.mrp)) + ' pack only ' + RS + money(f.smallIs, 0) + '.'];
+    case 'freight': return [at, 'Outstation freight ' + RS + price(f.outstation) + ' is lower than local, ' + RS + price(f.local) + '.'];
+    case 'samepack': return [at, (f.times === 2 ? 'There twice' : 'There ' + f.times + ' times') + ': ' + packDetail(f.pack).replace(/\u00a0/g, ' ') + '.'];
+    case 'price': return [at, 'Price ' + RS + price(f.price) + ', but MRP of ' + (f.pouches === 1 ? 'the pouch ' : tidy(f.pouches) + ' pouches ') + RS + price(f.mrp) + '.'];
+    case 'far': return f.what === 'wild' ? [several, first ? (first.pct < 0 ? 'Loss' : 'Profit') + ' of ' + tidy(Math.abs(first.pct), 1) + '%, which is hardly possible.' : 'Profit or loss that is hardly possible.'] : [several, first ? 'Profit ' + pct(first.pct) + '. Similar packs: ' + minus(first.usual[0]) + ' to ' + minus(first.usual[1]) + '%.' : 'Profit far from similar packs.'];
+    case 'profit': return f.what === 'loss' ? [several, 'Sold at a loss' + (first ? ', ' + pct(first.pct) : '') + '.'] : [several, 'Profit ' + (first ? pct(first.pct) + ', ' : '') + 'under your ' + tidy(f.limit, 1) + '%.'];
+    default: return [at || '', ''];
+  }
+}
+
+/* ---------- the question before saving ---------- */
+const tryMoves = (moves) => { try { return Changes.apply(Store.get().data, moves); } catch (e) { return null; } };
+function withSteps(steps) { // the data as it would be after a save of this app's own recipes
+  const mine = steps.filter((s) => s.data && s.data.bom), data = Store.get().data;
+  return mine.length ? mine.reduce((d, s) => { const now = list(d[s.list]).find((r) => r.id === s.id) || {}; return { ...d, [s.list]: [...list(d[s.list]).filter((r) => r.id !== s.id), { ...now, ...s.data, id: s.id }] }; }, data) : null;
+}
+const DOUBTFUL = ['jump', 'twin', 'low', 'share', 'fit', 'perkg', 'freight', 'samepack', 'price', 'far'];
+// The findings that a change would bring. given = the question about a rate that more than doubles was answered already. Such a finding comes back with asked.
+function doubts(next, given) {
+  if (!next) return [];
+  const { data } = Store.get(), mode = kept.freight || 'local', a = Costing.create(data), b = Costing.create(next), own = data.checks || {};
+  const was = new Map(Checks.run(a, checkOptions(data, mode)).map((f) => [f.key, f.value]));
+  const l = Checks.run(b, checkOptions(next, mode)).filter((f) => DOUBTFUL.includes(f.rule) && !f.merged && was.get(f.key) !== f.value && !(f.rule === 'far' && f.what !== 'wild') && !Checks.isOk(f, own.ok, today(), own.limits)).map((f) => ({ ...f, a, b, mode, asked: !!given && f.rule === 'jump' && f.factor > 2 }));
+  // "Hardly possible" is asked only if nothing else is: it is what the other mistake does to the packs.
+  const cause = l.filter((f) => !f.rows);
+  return cause.length ? cause : l.map((f) => { const old = new Set(String(was.get(f.key) || '').split(',')), rows = f.rows.filter((r) => !old.has(r.id)); return { ...f, rows, part: rows.length < f.rows.length }; }).filter((f) => f.rows.length);
+}
+function doubtText(f) { // [question, reason, the button for yes]
+  const c = f.b, [where, what] = checkText(c, f), x = f.pack && f.a.getPack(f.pack.id) ? f.a.pack(f.pack.id, f.mode) : null, y = f.pack ? c.pack(f.pack.id, f.mode) : null;
+  const then = x && y && x.ok && y.ok && Math.abs(x.profitPct - y.profitPct) >= 0.05 ? ' Its profit would ' + (y.profitPct < x.profitPct ? 'fall' : 'rise') + ' from ' + pct(x.profitPct) + ' to ' + pct(y.profitPct) + '.' : '';
+  const q = { jump: () => RS + price(f.to), low: () => kgText(f.outKg), share: () => kgText(f.kg), fit: () => (f.what === 'weight' ? grams(f.is) : tidy(f.is)), freight: () => RS + price(f.outstation), price: () => RS + price(f.price) }[f.rule];
+  return [q ? 'Is ' + q() + ' right?' : f.rule === 'twin' ? 'Is it another ingredient?' : f.rule === 'samepack' ? 'Do you need it twice?' : 'Is this right?', where + ': ' + what.charAt(0).toLowerCase() + what.slice(1) + then,
+    q ? 'Yes, ' + q() + ' is right' : f.rule === 'twin' ? 'Yes, it is another one' : f.rule === 'samepack' ? 'Yes, I need both' : 'Yes, it is right'];
+}
+function Doubt({ q, onYes, onNo }) {
+  const one = q.length === 1, texts = q.slice(0, 5).map(doubtText);
+  return html`<${Pop} title=${one ? texts[0][0] : 'Are these right?'} onClose=${onNo}>${texts.map((t, i) => html`<p key=${i}>${t[1]}</p>`)}${q.length > 5 && html`<p class="mut">And ${q.length - 5} more.</p>`}
+    <div class="row"><div class="grow"></div><button type="button" class="btn pri" onClick=${onNo}>Correct ${one ? 'it' : 'them'}</button><button type="button" class="btn" onClick=${onYes}>${one ? texts[0][2] : 'Yes, they are right'}</button></div><//>`;
+}
+// "It's right": the finding is hidden until its figure changes. For double ingredients it means "not the same". A line of which he was asked about some packs only (part) stays.
+function markRight(l) {
+  const ok = l.filter((f) => (f.rule !== 'twin' || f.merged) && !f.part), apart = l.filter((f) => f.rule === 'twin' && !f.merged), jobs = [];
+  if (ok.length) jobs.push(() => Store.note('checks', (now) => ({ ok: { ...(now.ok || {}), ...Object.fromEntries(ok.map((f) => [f.key, { value: f.value, at: today() }])) } })));
+  if (apart.length) jobs.push(() => notTheSame(apart.map((f) => f.twins.map((t) => t.id))));
+  return jobs.reduce((p, job) => p.then(job), Promise.resolve()).then(() => true, (e) => { say(e.message, 'bad'); return false; });
+}
+const notTheSame = (groups) => Store.note('doubles', (now) => ({ apart: { ...(now.apart || {}), ...Object.fromEntries(groups.flatMap((ids) => ids.flatMap((a, i) => ids.slice(i + 1).map((b) => [Twins.pairKey(a, b), { on: true }])))) } }));
+
+/* ---------- the page ---------- */
+const checkHref = (f) => '#/checks/' + encodeURIComponent(f.key);
+function ChecksPage({ c, st, id, mode, all }) {
+  const own = st.data.checks || {}, open = useMemo(() => Checks.open(all, own.ok, today(), own.limits), [all, own]), right = all.filter((f) => !open.includes(f));
+  const [showRight, setShowRight] = useState(false), [wide, setWide] = useKept('checks.wide', {}), [busy, setBusy] = useState(false);
+  // What is new is decided when the page opens, and stays marked while it is open.
+  const seen = useRef(null);
+  if (!seen.current || seen.current.mode !== mode) seen.current = { mode, was: own.seen || null };
+  const news = (f) => Checks.fresh(f, seen.current.was);
+  const mark = Checks.mark(open, mode, own.seen, today()), sign = JSON.stringify([mode, open.map((f) => [f.key, f.value])]), same = !!own.seen && Changes.same([own.seen.keys, own.seen.modes], [mark.keys, mark.modes]), told = useRef('');
+  useEffect(() => { if (same || st.offline || told.current === sign) return; told.current = sign; Store.note('checks', (now) => ({ seen: Checks.mark(open, mode, now.seen, today()) })).catch(() => {}); }, [same, sign, st.offline]); // the same list is never written twice
+  let key = ''; try { key = decodeURIComponent(id); } catch (e) { /* not an address of ours */ }
+  const pick = all.find((f) => f.key === key) || open[0] || null, ref = useDetail(id);
+  const put = async (job, text) => { setBusy(true); const ok = await job(); setBusy(false); if (ok !== false) say(text); };
+  const again = (f) => put(() => Store.note('checks', (now) => { const ok = { ...(now.ok || {}) }; delete ok[f.key]; return { ok }; }).then(() => true, (e) => { say(e.message, 'bad'); return false; }), 'It is checked again.');
+  const row = (f) => { const [where, what] = checkText(c, f), n = news(f); return html`<tr key=${f.key} class="go top" aria-selected=${String(!!pick && pick.key === f.key)} onClick=${rowGo(checkHref(f))}><th scope="row"><a href=${checkHref(f)}>${where}</a></th><td>${what}${n > 0 && html` <${Chip}>${f.rows && n < f.rows.length ? n + ' new' : 'New'}<//>`}${f.rule === 'twin' && !f.merged && html` <a class="link" style="margin-left:.375rem" href=${f.go}>Merge</a>`}</td><td class="r">${f.packs.length || ''}</td></tr>`; };
+  // A rule with many lines shows the first five, so that the others can be seen, too.
+  const rows = (l) => { const out = []; for (const r of Checks.RULES) { const mine = l.filter((f) => f.rule === r.id), many = mine.length > 6 && !wide[r.id + (mine[0] || {}).level]; out.push(...(many ? mine.slice(0, 5) : mine).map(row)); if (many) out.push(html`<tr key=${'more ' + r.id}><td colspan="3"><button type="button" class="link" onClick=${() => setWide({ ...wide, [r.id + mine[0].level]: true })}>Show ${mine.length - 5} more: ${r.text.charAt(0).toLowerCase() + r.text.slice(1)}</button></td></tr>`); } return out; };
+  const group = (title, kind, l) => l.length > 0 && html`<section class="card tbl"><div class="head" style="padding-bottom:.125rem"><h2>${title}</h2><${Chip} kind=${kind}>${l.length}<//></div><table class="t flat checks"><thead><tr><th scope="col">Where</th><th scope="col">What</th><th scope="col" class="r">Packs</th></tr></thead><tbody>${rows(l)}</tbody></table></section>`;
+  const bad = open.filter((f) => f.level === 'bad'), warn = open.filter((f) => f.level !== 'bad');
+  return html`<${Top} title="Checks"><span class="small mut">Runs after every change</span><a class="btn" href="#/checks/rules">Rules</a><//>
+    <div class="fit"><div class="split wide-left"><div class="stack">
+      ${group('Fix first', 'bad', bad)}${group('Have a look', 'warn', warn)}
+      ${!open.length && html`<div class="card empty"><p><b>Nothing looks wrong.</b></p><p style="margin-top:.25rem">All ${Checks.RULES.length} rules have looked at your data.</p></div>`}
+      ${right.length > 0 && html`<div class="row small mut" style="justify-content:space-between;padding:0 .25rem"><span>${right.length === 1 ? '1 line is' : right.length + ' lines are'} marked as right.</span><button type="button" class="link small" onClick=${() => setShowRight(!showRight)}>${showRight ? 'Hide' : 'Show'} ${right.length === 1 ? 'it' : 'them'}</button></div>`}
+      ${showRight && right.length > 0 && html`<section class="card tbl"><table class="t flat checks"><tbody>${right.map((f) => { const [where, what] = checkText(c, f); return html`<tr key=${f.key} class="top faint"><th scope="row">${where}</th><td>${what}</td><td class="r"><button type="button" class="link small" disabled=${busy} onClick=${() => again(f)}>Check again</button></td></tr>`; })}</tbody></table></section>`}</div>
+      <div class="stack stick" ref=${ref}>${pick && html`<${CheckDetail} key=${pick.key} c=${c} st=${st} f=${pick} mode=${mode} busy=${busy} hidden=${right.includes(pick)} onRight=${() => put(() => markRight([pick]), pick.rule === 'twin' && !pick.merged ? 'Marked as not the same.' : 'Marked as right.').then(() => { location.hash = '#/checks'; })} onAgain=${() => again(pick)} />`}<${ForClaude} c=${c} st=${st} open=${open} /></div></div></div>`;
+}
+function CheckDetail({ c, st, f, mode, busy, hidden, onRight, onAgain }) {
+  const [where] = checkText(c, f), { kind, page, id } = placeOf(f.go), canBeRight = !NEVER_RIGHT.includes(f.rule), old = !c.merged && f.rule !== 'copy' && !(f.rule === 'twin' && !f.merged) && ['ingredients', 'products', 'subrecipes', 'pack'].includes(page) && !(page === 'subrecipes' && c.isNewSub(id));
+  // A jump of a rate: what it did to the packs, worked out with the old rate and with the new one.
+  const before = useMemo(() => (f.rule === 'jump' ? Costing.create({ ...st.data, whatIf: { rates: { [f.ref]: f.from } } }) : null), [c, f.key, f.value]);
+  const L = (label, value, last) => html`<${Line} label=${label} value=${value} cls=${last ? 'last' : ''} />`;
+  const facts = {
+    jump: () => html`${L('Old rate', RS + money(f.from) + f.unit)}${L('New rate, since ' + dateText(f.date), RS + money(f.to) + f.unit, true)}`,
+    old: () => html`${!f.works && L('Rate', RS + money(f.rate) + f.unit)}${L('Last changed', dateText(f.date) + ', ' + f.days + ' days ago', true)}`,
+    twin: () => (f.merged ? html`${L(f.merged + ' when it was merged', RS + price(f.from))}${L(f.merged + ' in the old app now', RS + price(f.to))}${L('Counts for both: ' + f.name, RS + price(f.rate), true)}` : html`${f.twins.map((t, i) => L(t.name, RS + price(t.rate) + ' per kg', i === f.twins.length - 1))}`),
+    above: () => html`${L('Input', kgText(f.inKg))}${L('Output', kgText(f.outKg), true)}<p class="small mut" style="margin-top:.375rem">More cannot come out than goes in. Is an item missing, for example oil or water?</p>`,
+    low: () => html`${L('Input', kgText(f.inKg))}${L('Output', kgText(f.outKg) + ', ' + pct((f.outKg / f.inKg) * 100), true)}`,
+    double: () => html`${L(f.item + ', ' + f.times + ' lines', kgText(f.kg), true)}<p class="small mut" style="margin-top:.375rem">The cost counts all of them. Put them together in one line.</p>`,
+    share: () => html`${L(f.item, kgText(f.kg))}${L('Part of this recipe', tidy(f.share, 1) + '%')}${L('In similar recipes', span(f.low, f.high, 1) + '%', true)}`,
+    fit: () => html`${L({ weight: 'Weight of one pouch', film: 'Pouches from 1 kg of laminate', count: 'Pouches in a ' + (f.pack ? unitOf(f.pack) : '') }[f.what], f.what === 'weight' ? grams(f.is) : tidy(f.is))}${L('Similar packs', f.what === 'weight' ? grams(f.low) + ' to ' + grams(f.high) : span(f.low, f.high), true)}`,
+    perkg: () => html`${L('Cost per kg without freight', RS + money(f.is))}${L(packLabel(c, f.small) + ', the smaller pouch', RS + money(f.smallIs), true)}`,
+    freight: () => html`${L('Freight, local', RS + price(f.local))}${L('Freight, outstation', RS + price(f.outstation), true)}`,
+    price: () => html`${L('Selling price', RS + price(f.price))}${L('MRP of ' + tidy(f.pouches) + (f.pouches === 1 ? ' pouch' : ' pouches'), RS + price(f.mrp), true)}`,
+    gst: () => html`<p style="margin-top:.25rem">${listed(f.items.slice(0, 12))}${f.items.length > 12 ? ' and ' + (f.items.length - 12) + ' more' : ''}</p><p class="small mut" style="margin-top:.375rem">Look at the purchase bill. If it shows GST, correct it. If not, confirm the 0%.</p>`,
+  }[f.rule], first = checkText(c, f)[1];
+  const openIt = f.rule === 'twin' && !f.merged ? html`<a class="btn pri" style="flex:1" href=${f.go}>Merge them</a>` : f.rule === 'gst' ? html`<a class="btn pri" style="flex:1" href="#/ingredients" onClick=${() => { kept['rm.only'] = true; kept['rm.q'] = ''; }}>Show these ingredients</a>` : f.go ? html`<a class="btn pri" style="flex:1" href=${f.go}>Open ${kind[1]}</a>` : null;
+  const buttons = html`${openIt}${hidden ? html`<button type="button" class="btn" style=${openIt ? '' : 'flex:1'} disabled=${busy} onClick=${onAgain}>Check again</button>` : canBeRight && html`<button type="button" class="btn" style=${openIt ? '' : 'flex:1'} disabled=${busy} onClick=${onRight}>${f.rule === 'old' ? 'Still right' : f.rule === 'twin' && !f.merged ? 'Not the same' : 'It\u2019s right'}</button>`}`, where2 = old ? 'Until the switch you correct this in the old app.' : '';
+  const ids = f.rows ? f.rows.map((r) => r.id) : f.packs;
+  return html`<section class="card pad"><div class="row" style="gap:.625rem"><h2 class="big">${where}</h2>${f.rule === 'jump' && html`<${Chip} kind=${f.level}>${rateMove(f).replace(' the old one', '').replace(' of', '')}<//>`}${hidden && html`<${Chip} kind="ok">Marked as right<//>`}</div>
+      <div style="margin-top:.25rem">${facts ? facts() : html`<p style="margin-top:.125rem">${first}</p>`}</div>${!before && html`${where2 && html`<p class="small mut" style="margin-top:.5rem">${where2}</p>`}<div class="row" style="gap:.625rem;margin-top:.75rem">${buttons}</div>`}</section>
+    ${before ? html`<${Effect} c=${before} after=${c} mode=${mode} title="What it does" heads=${['Before', 'Now']} uses=${(v) => f.packs.includes(v.id)} note=${where2}>${buttons}<//>`
+      : ids.length > 0 && f.rule !== 'gst' && !f.works && html`<${PackLines} c=${c} ids=${ids} mode=${mode} title=${f.rows ? 'These packs' : f.pack ? 'This pack' : 'Packs that use it'} />`}`;
+}
+function PackLines({ c, ids, mode, title }) {
+  const [all, setAll] = useState(false), l = ids.map((i) => c.getPack(i)).filter(Boolean).map((v) => ({ v, x: c.pack(v.id, mode) })).sort((a, b) => (a.x.ok ? a.x.profitPct : -999) - (b.x.ok ? b.x.profitPct : -999));
+  return html`<section class="card effect"><div class="row" style="padding:0 1.125rem"><h2>${title}</h2><div class="grow"></div><span class="small mut">${mode === 'out' ? 'Outstation' : 'Local'}</span></div><table class="t low flat fx" style="margin-top:.25rem"><tbody>
+    ${(all ? l : l.slice(0, 8)).map(({ v, x }) => html`<tr key=${v.id} class="go" onClick=${rowGo('#/pack/' + v.id)}><th scope="row" style="font-weight:400"><a href=${'#/pack/' + v.id}>${packLabel(c, v)}</a></th><td class="r">${money(x.cost)}</td><td class="r">${x.ok ? html`<${Pct} c=${c} v=${x.profitPct} />` : html`<${Chip} kind="bad">Missing<//>`}</td></tr>`)}</tbody></table>
+    ${l.length > 8 && html`<p style="padding:.5rem 1.125rem 0"><button type="button" class="link" onClick=${() => setAll(!all)}>${all ? 'Show only the first 8' : 'See all ' + l.length + ' packs'}</button></p>`}</section>`;
+}
+
+/* ---------- rules and limits ---------- */
+function RulesPage({ c, st, mode }) {
+  const own = st.data.checks || {}, [draft, setDraft] = useDraft('checks'), [busy, setBusy] = useState(false), stored = { limits: Object.fromEntries(Object.entries(Checks.limitsOf(own.limits)).map(([k, v]) => [k, show(v)])), off: Object.fromEntries(Object.entries(own.off || {}).filter(([, v]) => v)) }, d = draft || stored;
+  const change = (patch) => { const n = { ...d, ...patch }; setDraft(Changes.same(n, stored) ? null : n); };
+  const bad = (r) => { const n = typed(d.limits[r.limit]); return !!r.limit && !(n !== '' && n >= (r.min === undefined ? 1 : r.min) && n <= r.max); };
+  const limits = Object.fromEntries(Checks.RULES.filter((r) => r.limit).map((r) => [r.limit, bad(r) ? undefined : typed(d.limits[r.limit])])), key = JSON.stringify(limits);
+  const found = useMemo(() => { const n = {}; for (const f of Checks.open(Checks.run(c, { ...checkOptions(st.data, mode), limits, off: {} }), own.ok, today(), limits)) n[f.rule] = (n[f.rule] || 0) + howMany(f); return n; }, [c, mode, key, own]);
+  const wrong = Checks.RULES.some(bad), usual = Object.fromEntries(Object.entries(Checks.LIMITS).map(([k, v]) => [k, show(v)]));
+  const save = async () => { setBusy(true); try { await Store.note('checks', () => ({ limits: Object.fromEntries(Object.entries(limits).filter(([k, v]) => v !== Checks.LIMITS[k])), off: d.off })); setDraft(null); say('Limits saved'); } catch (e) { say(e.message, 'bad'); } setBusy(false); };
+  const card = (g) => html`<section class="card tbl" key=${g}><div class="head" style="padding-bottom:0"><h2>${g}</h2></div><table class="t flat rules"><thead><tr><th scope="col"><span class="small"></span></th><th scope="col">Rule</th><th scope="col">Limit</th><th scope="col" class="r">Found</th></tr></thead><tbody>
+    ${Checks.RULES.filter((r) => r.group === g).map((r) => { const off = !r.always && !!d.off[r.id], n = found[r.id] || 0; return html`<tr key=${r.id} class=${off ? 'faint' : ''}><td>${!r.always && html`<input type="checkbox" class="tick" aria-label=${r.text} checked=${!off} onChange=${() => { const o = { ...d.off }; if (off) delete o[r.id]; else o[r.id] = true; change({ off: o }); }} />`}</td><th scope="row">${c.merged ? r.text.replace(' in the old app', '') : r.text}</th>
+      <td>${r.limit ? html`<span class="row" style="gap:.4375rem;flex-wrap:nowrap"><${Num} low style="width:3.75rem" aria-label=${'Limit: ' + r.text} disabled=${off} value=${d.limits[r.limit]} wrong=${bad(r)} onChange=${(v) => change({ limits: { ...d.limits, [r.limit]: v } })} /><span class="small mut">${r.unit}</span></span>` : r.always ? html`<span class="small mut">Always on</span>` : ''}</td><td class="r">${off ? html`<span class="mut">off</span>` : n ? html`<b>${n}</b>` : html`<span class="mut">0</span>`}</td></tr>`; })}</tbody></table></section>`;
+  return html`<${Top} title="Rules" back="#/checks">${draft && html`<${Chip} kind="warn">Not saved<//><button type="button" class="btn" disabled=${busy} onClick=${() => setDraft(null)}>Discard</button>`}<button type="button" class="btn" disabled=${Changes.same(d, { limits: usual, off: {} })} onClick=${() => change({ limits: usual, off: {} })}>Usual limits</button><button type="button" class="btn pri" disabled=${busy || !draft || wrong} onClick=${save}>${busy ? 'Saving\u2026' : 'Save limits'}</button><//>
+    ${wrong && html`<p class="err">Correct the red boxes first.</p>`}
+    <div class="fit"><div class="split halves free"><div class="stack">${['Rates', 'Recipes', 'Missing data'].map(card)}</div><div class="stack">${['Packs', 'Price and profit'].map(card)}
+      <section class="card pad"><h2>What the words mean</h2><p style="margin-top:.375rem"><b>Similar packs:</b> same type and same MRP. For laminate only the MRP counts, for profit only the type. There must be at least four. If they differ a lot by nature, the limit gets wider by itself.</p>
+        <p style="margin-top:.5rem"><b>Main item:</b> at least 10% of the cost of a recipe, and every laminate in use. Overheads count as old after 90 days.</p><p style="margin-top:.5rem"><b>A rate that doubles or halves</b> goes to \u201cFix first\u201d.</p>
+        <p style="margin-top:.5rem"><b>Output above the input, and an item twice:</b> this app does not save such a recipe.${c.merged ? '' : ' The rules find those that come from the old app.'}</p></section></div></div></div>`;
+}
+
+/* ---------- a second look by Claude: everything it needs, as text to paste into a chat ---------- */
+function claudeText(c, st, open) {
+  const n = (x, d = 2) => (x === null || x === undefined || !Number.isFinite(x) ? '-' : String(Number(x.toFixed(d)))), kg = (x) => n(num(x), 3), item = (l) => nameIn(c, l) + ' ' + kg(l.qtyKg), hist = (r) => newestFirst(r.rateHistory).slice(0, 4).reverse().map((h) => String(h.date || '').slice(0, 10) + ' ' + n(num(h.rate))).join(', '), out = [];
+  const oh = c.overhead || {}, mat = (s) => (s && s.mat ? s.mat.name : s && s.none ? 'none' : s ? n(s.rate) : '-');
+  out.push('Please check this costing for mistakes that fixed rules cannot see: an odd recipe, a price that was forgotten after a rate change, a wrong method. Tell me what looks wrong and why, the most important first. Do not list what is fine.', '',
+    'Date: ' + today() + '. All amounts in rupees, for one bori, bag or box unless it says per kg.',
+    'Method: cost = ingredients at base rates without GST + overheads per kg + laminate + bags or carton + toys + freight. Profit = selling price without GST (price after scheme, divided by 1.05) - cost, in % of the cost. The GST to claim or to pay stands in its own column and is not deducted. One blanket rate for each type of laminate, bag and carton, on purpose.',
+    'Settings: labour ' + (c.set.labour === 'pack' ? 'by pack' : 'one rate per kg') + ', product wastage ' + n(num(c.set.wasteProduct)) + '%, laminate wastage ' + n(num(c.set.wasteFilm)) + '%, GST credit ' + (c.set.gst === 'cash' ? 'gets used up' : 'is piling up') + '. Overheads per kg: labour ' + n(num(oh.labourPerKg)) + ', boiler and fuel ' + n(num(oh.boilerFuelPerKg)) + ', electricity ' + n(num(oh.electricityPerKg)) + ', indirect ' + n(num(oh.indirectPerKg)) + '.', '');
+  out.push('WHAT THE FIXED RULES FOUND', ...(open.length ? open.map((f) => { const [a, b] = checkText(c, f); return '- ' + a + ': ' + b + (f.rows && f.rows.length > 1 ? ' ' + f.rows.slice(0, 40).map((r) => packById(c, r.id) + ' ' + n(r.pct, 1) + '%').join(', ') : ''); }) : ['- nothing']), '');
+  out.push('INGREDIENTS: name | rate per kg | GST % | last rates', ...[...c.rms].sort(byName).map((r) => [r.name, n(num(r.currentRate)), n(num(r.taxPct)) + (c.check(r) === 'gst' ? ' (not confirmed)' : ''), hist(r)].join(' | ')), '');
+  if (c.mats.length) out.push('PACKING TYPES: name | rate | GST %', ...c.mats.map((m) => [typeName(m), n(num(m.rate)) + (m.kind === 'film' ? ' per kg' : ' each'), n(num(m.taxPct))].join(' | ')), '');
+  out.push('SUB-RECIPES: name | process | output kg | items in kg | cost per kg', ...[...c.subs].sort(byName).map((s) => [s.name, s.type || '-', kg(s.outputKg), list(s.bom).map(item).join(', '), n(c.sub(s.id).cost)].join(' | ')), '');
+  out.push('PRODUCTS: name | type | output kg | items in kg | recipe cost per kg', ...[...c.products].sort(byName).map((p) => { const ver = c.getVersion(p.id), r = ver && ver.use ? ver : p; return [p.name, TYPES[typeOf(p)] || typeOf(p), kg(r.batchOutputKg), list(r.bom).map(item).join(', '), n(c.product(p.id).cost)].join(' | '); }), '');
+  out.push('PACKS: product and MRP | pouch g | packed | laminate rate or type | pouches from 1 kg | inner bag | bori, bag or carton | price | scheme | freight local / outstation | cost local | profit % local / outstation | GST to pay (+) or claim (-)', ...c.packs.map((v) => ({ v, name: packName(c, v) })).sort(byName).map(({ v, name }) => { const a = c.pack(v.id, 'local'), b = c.pack(v.id, 'out'), pm = c.packing(v); return [name, n(num(v.fillWeightG)), packedAs(v), mat(pm.film), n(num((v.laminate || {}).pouchesPerKg)), mat(pm.inner), mat(pm.carton || pm.outer), n(num(v.sellingPricePerUnit)), n(num(v.scheme)), n(num(v.freightLocal)) + ' / ' + n(num(v.freightOutstation)), n(a.cost), a.ok ? n(a.profitPct, 1) + ' / ' + n(b.profitPct, 1) : 'missing: ' + a.faults.map((f) => f.text).join(', '), n(a.netGst)].join(' | '); }));
+  return out.join('\n');
+}
+function ForClaude({ c, st, open }) {
+  const own = st.data.checks || {}, [text, setText] = useState(''), since = own.copiedAt || '', moved = since ? c.rms.filter((r) => sinceOf(r) > since).length + c.mats.filter((m) => sinceOf(m) > since).length : 0;
+  const copy = async () => {
+    const t = claudeText(c, st, open), done = () => { say('Copied. Now paste it into your chat with Claude.'); Store.note('checks', () => ({ copiedAt: today() })).catch(() => {}); };
+    try { await navigator.clipboard.writeText(t); done(); }
+    catch (e) { setText(t); } // the browser did not allow it: he can copy it himself
+  };
+  return html`<section class="card pad"><h2>Second look by Claude</h2><p style="margin:.375rem 0 .25rem">For what fixed rules cannot see: an odd recipe, a price that was forgotten, a wrong method.</p>
+    ${since && html`<${Line} cls="last" label=${'Last copied on ' + dateText(since)} value=${moved ? plural(moved, 'new rate') + ' since' : ''} />`}<button type="button" class="btn" style="width:100%;margin-top:.5rem" onClick=${copy}>Copy for Claude</button><p class="small mut" style="margin-top:.5rem">Copies rates, recipes, packs and this list. Paste it into your chat with Claude, nowhere else.</p></section>
+    ${text && html`<${Pop} title="Copy this text" onClose=${() => setText('')}><p>Press Ctrl and C now. Then paste it into your chat with Claude.</p><textarea class="inp" readonly rows="8" style="width:100%;font-size:.8125rem" ref=${(e) => { if (e && !e.dataset.on) { e.dataset.on = 1; e.focus(); e.select(); } }}>${text}</textarea><div class="row"><div class="grow"></div><button type="button" class="btn pri" onClick=${() => setText('')}>Close</button></div><//>`}`;
+}
+
+/* ---------- alerts: at the login, and when a change comes in from the old app or from another window ----------
+   A profit that slips under the limit is no wrong calculation, so it stands in the list but raises no message. */
+const speaks = (f) => !(f.rule === 'profit' && f.what === 'thin');
+function Alerts({ c, st, all, mode, on }) {
+  const own = st.data.checks || {}, open = useMemo(() => Checks.open(all, own.ok, today(), own.limits), [all, own]), known = useRef(null), [card, setCard] = useState(null), timer = useRef(0);
+  const real = !st.practice && !st.sample, here = useRef(on); here.current = on; // on = he is on the Checks page, where the line itself says "New"
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => { if (on) setCard(null); }, [on]);
+  useEffect(() => {
+    // rows = every pack that ever stood in a line for several packs: when a mistake is corrected, those that come back are not new
+    const was = known.current, rows = new Map(was && was.real === real && was.mode === mode ? was.rows : []), now = { mode, real, keys: new Map(open.map((f) => [f.key, f.value])), rows };
+    for (const f of open) if (f.rows) rows.set(f.key, new Set([...(rows.get(f.key) || []), ...f.rows.map((r) => r.id)]));
+    if (!real) { known.current = now; setCard(null); return; }
+    if (!was || !was.real || was.mode !== mode) { // just logged in, back from the practice copy, or Local / Outstation was switched
+      known.current = now;
+      const n = !was && !on ? open.filter((f) => speaks(f) && Checks.fresh(f, own.seen) > 0) : [];
+      if (n.length) setCard({ title: plural(n.length, 'new check'), text: 'Since you last looked, on ' + dateText(own.seen.at) + ': ' + listed(n.slice(0, 3).map((f) => checkText(c, f)[0]).concat(n.length > 3 ? [n.length - 3 + ' more'] : [])) + '.', keys: n.map((f) => f.key), go: '#/checks', yes: 'Show', later: true });
+      return;
+    }
+    // One save in the old app can arrive in several parts, so the app waits a moment before it speaks.
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const last = known.current;
+      known.current = now;
+      if (here.current || Date.now() - Store.get().mine < 6000) return; // his own save in this window: he was asked before it
+      const added = (f, had) => f.rows.filter((r) => !(had && had.has(r.id))).length, isNew = (f) => speaks(f) && (f.rows ? added(f, last.rows.get(f.key)) > 0 : last.keys.get(f.key) !== f.value);
+      const n = open.filter(isNew), loss = open.find((f) => f.rule === 'profit' && f.what === 'loss'), rest = n.filter((f) => !['profit', 'far'].includes(f.rule) || f.what === 'wild'), main = rest.length ? rest : n;
+      if (!main.length) return;
+      const f = main[0], [where, what] = checkText(c, f), toLoss = loss && loss !== f ? added(loss, new Set(String(last.keys.get(loss.key) || '').split(','))) : 0;
+      setCard({ title: 'New check: ' + where, text: what + (toLoss ? ' ' + (toLoss === 1 ? 'One pack turns' : toLoss + ' packs turn') + ' into a loss.' : '') + (main.length > 1 ? ' And ' + plural(main.length - 1, 'more check') + '.' : ''), keys: main.map((x) => x.key), go: checkHref(f), yes: 'Look', right: main.length === 1 && !f.rows && !NEVER_RIGHT.includes(f.rule) ? f : null });
+    }, 1200);
+  }, [open, mode, real]);
+  // The card goes when everything it speaks about is settled.
+  useEffect(() => { if (card && !card.keys.some((k) => open.some((f) => f.key === k))) setCard(null); }, [open, card]);
+  if (!card || on) return null;
+  return html`<section class="card alert" role="status"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><h2 class="big grow">${card.title}</h2><button type="button" class="x" aria-label="Close" onClick=${() => setCard(null)}>\u00d7</button></div><p>${card.text}</p>
+    <div class="row" style="gap:.625rem;justify-content:flex-end">${card.right ? html`<button type="button" class="btn low" onClick=${() => { markRight([card.right]); setCard(null); }}>${card.right.rule === 'twin' && !card.right.merged ? 'Not the same' : 'It\u2019s right'}</button>` : card.later && html`<button type="button" class="btn low" onClick=${() => setCard(null)}>Later</button>`}<a class="btn pri low" href=${card.go} onClick=${() => setCard(null)}>${card.yes}</a></div></section>`;
+}
+
+/* =====================================================================
+   7f. PAGE: Double ingredients. One entry stays, all recipes use it, the others leave the list
+   ===================================================================== */
+// Which merged entries an ingredient stands for.
+function AlsoHolds({ c, id }) {
+  const names = [...c.doubles].filter(([, to]) => to === id).map(([x]) => (list(Store.get().data.rms).find((r) => r.id === x) || {}).name).filter(Boolean);
+  return names.length ? html`<p class="small mut" style="margin-top:.125rem">Also stands for ${listed(names)}, merged into it.</p>` : null;
+}
+function DoublesPage({ c, id, mode }) {
+  const { data } = Store.get(), apart = (data.doubles || {}).apart, [go, busy, cut] = useChange(), [own, setOwn] = useKept('doubles.own', []), [stay, setStay] = useKept('doubles.stay', '');
+  let at = ''; try { at = decodeURIComponent(id); } catch (e) { /* not an address of ours */ }
+  useEffect(() => { if (id) { setOwn([]); setStay(''); } }, [id]); // a link to a group counts more than what was chosen before
+  const groups = useMemo(() => Twins.groups(c.rms, apart), [c]), nameOf = (i) => (c.getRm(i) || {}).name || 'An ingredient';
+  // Chosen by himself, or one of the suggestions.
+  const mine = own.filter((i) => c.getRm(i)), g = mine.length ? null : groups.find((x) => x.ids.join('|') === at) || groups.find((x) => x.ids.includes(at)) || groups[0], ids = mine.length ? mine : g ? g.ids : [];
+  const rows = ids.map((i) => ({ r: c.getRm(i), since: sinceOf(c.getRm(i)), used: Twins.uses(c, i) })), best = [...rows].sort((x, y) => (x.since === y.since ? y.used - x.used : x.since < y.since ? 1 : -1))[0];
+  const stays = ids.includes(stay) ? stay : best ? best.r.id : '', gone = ids.filter((i) => i !== stays), ready = ids.length > 1;
+  const moves = ready ? Twins.moves(data, stays, gone) : [], key = JSON.stringify(moves), after = useMemo(() => (moves.length ? withMoves(moves) : c), [c, key]), changed = useMemo(() => (ready ? Twins.recipes(c, stays, gone) : []), [c, key]);
+  const choose = (x) => { setOwn([]); setStay(''); location.hash = '#/ingredients/doubles/' + encodeURIComponent(x.ids.join('|')); }, clear = () => { setOwn([]); setStay(''); };
+  const now = (x) => x.now.map((l) => kgText(l.kg) + ' ' + l.name).join(' + ');
+  const save = () => go({ what: listed(gone.map(nameOf)) + ' merged into ' + nameOf(stays), kind: 'rates', lines: changed.length ? [...changed.slice(0, 20).map((x) => [x.name, x.now.map((l) => tidy(l.kg)).join(' + ') + ' kg', kgText(x.kg) + ' ' + nameOf(stays)]), ...(changed.length > 20 ? ['and ' + (changed.length - 20) + ' more recipes'] : [])] : ['No recipe used ' + (gone.length === 1 ? 'it' : 'them')], moves }, 'Merged', clear, 'all');
+  const no = async (x) => { try { await notTheSame([x.ids]); say('Marked as not the same.'); } catch (e) { say(e.message, 'bad'); } };
+  const hidden = Object.values(apart || {}).filter((x) => x.on).length, link = [...c.doubles];
+  const first = (e) => html`<strong>${changed.length ? plural(changed.length, 'recipe changes', 'recipes change') + ' to ' + nameOf(stays) + '.' : 'No recipe changes.'}</strong> ${e.rows.length ? sumUp(e) : 'The cost of every pack stays the same.'}`;
+  return html`<${Top} title="Double ingredients" back="#/ingredients" />
+    <div class="fit"><div class="split wide-left free"><div class="stack">
+      <section class="card"><div class="head"><h2>${groups.length ? 'These may be the same' : 'No doubles found'}</h2>${groups.length > 0 && html`<${Chip} kind="warn">${groups.length}<//>`}</div>
+        ${groups.map((x) => html`<div key=${x.ids.join('|')} class="pair" aria-selected=${String(x === g)} onClick=${(e) => { if (!e.target.closest('button')) choose(x); }}><button type="button" class="pair-n" aria-pressed=${String(x === g)} onClick=${() => choose(x)}>${x.ids.map((i, k) => html`${k > 0 && html` <span class="mut">=</span> `}${nameOf(i)}`)}</button><${Chip} kind=${x.how === 'sure' ? 'ok' : 'warn'}>${x.how === 'sure' ? 'Same words' : 'Maybe the same'}<//><button type="button" class="link" onClick=${() => no(x)}>Not the same</button></div>`)}
+        <div style="padding:.75rem 1rem .875rem;border-top:1px solid var(--line)"><span class="small mut">Or choose them yourself, one after the other</span><div style="margin-top:.375rem"><${SearchPick} label="Search ingredients" empty="No ingredient matches." items=${[...c.rms].filter((r) => !mine.includes(r.id)).sort(byName).map((r) => ({ id: r.id, name: r.name, note: RS + price(num(r.currentRate)) }))} onPick=${(x) => { setStay(''); setOwn([...mine, x.id]); }} /></div>
+          ${hidden > 0 && html`<p class="small mut" style="margin-top:.625rem">${hidden === 1 ? '1 pair is' : hidden + ' pairs are'} marked as not the same. <button type="button" class="link small" onClick=${() => Store.note('doubles', () => ({ apart: {} })).catch((e) => say(e.message, 'bad'))}>Show again</button></p>`}</div></section>
+      ${ids.length > 0 && html`<section class="card tbl"><div class="head" style="padding-bottom:.125rem"><h2>Which one stays?</h2><div class="grow"></div>${mine.length > 0 && html`<button type="button" class="link small" onClick=${clear}>Start again</button>`}</div><table class="t flat"><thead><tr><th scope="col"><span class="small"></span></th><th scope="col">Ingredient</th><th scope="col" class="r">Rate ₹/kg</th><th scope="col" class="r">GST</th><th scope="col" class="r hide-s">Since</th><th scope="col" class="r" title="Recipes and sub-recipes that name it">Used in</th>${(mine.length > 0 || ids.length > 2) && html`<th scope="col"><span class="small"></span></th>`}</tr></thead><tbody>
+          ${rows.map(({ r, since, used }) => html`<tr key=${r.id} class="go" onClick=${(e) => { if (!e.target.closest('button,input,a')) setStay(r.id); }}><td style="width:2.5rem;padding-right:0"><input type="radio" name="stays" class="tick" aria-label=${'Keep ' + r.name} checked=${r.id === stays} onChange=${() => setStay(r.id)} /></td><th scope="row">${r.name}</th><td class="r">${num(r.currentRate) > 0 ? money(num(r.currentRate)) : html`<${Chip} kind="bad">No rate<//>`}</td><td class="r">${tidy(num(r.taxPct))}%</td><td class="r hide-s">${since ? dateText(since) : DASH}</td><td class="r">${used}</td>${(mine.length > 0 || ids.length > 2) && html`<td class="r" style="padding-left:0"><button type="button" class="x" aria-label=${'Take ' + r.name + ' out'} title="Take out" onClick=${() => { const l = ids.filter((i) => i !== r.id); setStay(''); setOwn(l); }}>×</button></td>`}</tr>`)}</tbody></table>
+        <p class="small mut" style="padding:.5625rem .875rem .75rem;border-top:1px solid var(--line)">${ready ? 'The one with the newest rate is chosen first. Its rate and GST count for all recipes.' : 'Choose the other one, too: search above.'}</p></section>`}
+      ${changed.length > 0 && html`<section class="card tbl"><div class="head" style="padding-bottom:.125rem"><h2>Recipes that change</h2><${Chip}>${changed.length}<//></div><table class="t flat"><thead><tr><th scope="col">Recipe</th><th scope="col">Now</th><th scope="col" class="r">${nameOf(stays)}</th></tr></thead><tbody>${changed.map((x) => html`<tr key=${x.kind + x.id} class="top"><th scope="row"><a href=${(x.kind === 'sub' ? '#/subrecipes/' : '#/products/') + x.id}>${x.name}</a>${x.own && x.kind === 'product' && html` <span class="small">this app’s recipe</span>`}</th><td>${now(x)}</td><td class="r"><b>${kgText(x.kg)}</b></td></tr>`)}</tbody></table></section>`}</div>
+      <div class="stack stick">${ready ? html`<${Effect} c=${c} after=${after} mode=${mode} first=${first} note=${listed(gone.map(nameOf)) + ' then ' + (gone.length === 1 ? 'leaves' : 'leave') + ' the ingredient list. You can undo this under Changes.'}><button type="button" class="btn pri" style="flex:1" disabled=${busy} onClick=${save}>${busy ? 'Saving…' : 'Merge into ' + nameOf(stays)}</button><button type="button" class="btn" disabled=${busy} onClick=${clear}>Discard</button><//>
+          ${!c.merged && html`<section class="card pad"><h2>In the old app</h2><p style="margin-top:.375rem">Nothing changes there. ${ids.length === 2 ? 'Both' : 'All'} entries stay until the switch. Then the merge is made in the real lists, too.</p><p style="margin-top:.5rem">Until then, change only the rate of <b>${nameOf(stays)}</b> there, and do not delete ${gone.length === 1 ? 'the other one' : 'the others'}: recipes there still use ${gone.length === 1 ? 'it' : 'them'}.</p></section>`}`
+        : html`<section class="card pad"><h2>What this does</h2><p style="margin-top:.375rem">If the same ingredient stands in the list more than once, choose the one that stays. All recipes then use it, with its rate and GST. The others leave the list.</p></section>`}
+      ${link.length > 0 && html`<section class="card pad"><h2>Already merged</h2><div style="margin-top:.25rem">${link.map(([x, to]) => html`<${Line} key=${x} label=${(list(data.rms).find((r) => r.id === x) || {}).name} value=${html`<span class="mut">→</span> ${nameOf(to)}`} />`)}</div><p class="small mut" style="margin-top:.5rem">To undo one, open it under <a class="link small" href="#/changes">Changes</a>.</p></section>`}</div></div></div>${cut}`;
 }
 
 /* =====================================================================
@@ -2927,8 +3626,8 @@ function PrintBox({ c, items, onClose }) {
 /* =====================================================================
    9. THE FRAME: login, menu, and which page is open
    ===================================================================== */
-const MENU = [['packs', 'All packs'], ['products', 'Products'], ['subrecipes', 'Sub-recipes'], ['ingredients', 'Ingredients'], ['packing', 'Packing materials'], ['whatif', 'What-if'], ['changes', 'Changes'], ['settings', 'Settings']];
-const DRAFT_OF = { packs: ['wage:', 'pack:'], products: ['recipe:', 'product:'], subrecipes: ['sub:'], ingredients: ['rm'], packing: ['mat', 'first'], settings: ['settings'] };
+const MENU = [['packs', 'All packs'], ['checks', 'Checks'], ['products', 'Products'], ['subrecipes', 'Sub-recipes'], ['ingredients', 'Ingredients'], ['packing', 'Packing materials'], ['whatif', 'What-if'], ['changes', 'Changes'], ['settings', 'Settings']];
+const DRAFT_OF = { packs: ['wage:', 'pack:'], checks: ['checks'], products: ['recipe:', 'product:'], subrecipes: ['sub:'], ingredients: ['rm'], packing: ['mat', 'first'], settings: ['settings'] };
 
 function readRoute() { // #/page/id/part
   const [page, id, part] = location.hash.replace(/^#\/?/, '').split('/');
@@ -2977,7 +3676,7 @@ function Broken({ children }) { // a fault on one page shows a message, never a 
 
 function Frame({ st }) {
   switchDrafts(setOf(st)); // the unsaved work of this set of data, before any page reads it
-  const route = useRoute();
+  const route = useRoute(), sub = route.page === 'pack' ? route.id + route.part : ['many', 'rules', 'doubles'].includes(route.id) ? route.id : ''; // a page of its own under the same menu entry
   const [mode, setMode] = useKept('freight', 'local');
   const [, tick] = useState(0), [leaving, setLeaving] = useState('');
   useEffect(() => { const f = () => tick((n) => n + 1); draftWatch.add(f); f(); return () => draftWatch.delete(f); }, []);
@@ -2997,8 +3696,10 @@ function Frame({ st }) {
     window.scrollTo(0, scrolls[location.hash] || 0);
     const nav = document.querySelector('.side nav'), here = nav && nav.querySelector('[aria-current="page"]'); // on a phone the menu scrolls sideways
     if (here && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = here.offsetLeft - nav.offsetLeft - 16;
-  }, [route.page, route.page === 'pack' ? route.id + route.part : route.id === 'many']);
+  }, [route.page, sub]);
   const input = st.data, c = useMemo(() => Costing.create(input), [input]);
+  // The checks run again after every change of the data. The red number in the menu counts the lines under "Fix first".
+  const checks = useMemo(() => Checks.run(c, checkOptions(input, mode)), [c, input, mode]), own = input.checks || {}, red = useMemo(() => Checks.open(checks, own.ok, today(), own.limits).filter((f) => f.level === 'bad').length, [checks, own]);
   const at = MENU.some((m) => m[0] === route.page) ? route.page : 'packs', edits = st.practice; // editing pages open only in the practice copy
   const home = () => html`<${AllPacks} c=${c} mode=${mode} setMode=${setMode} />`;
   const page = {
@@ -3006,14 +3707,15 @@ function Frame({ st }) {
     pack: () => (edits && (route.id === 'new' || route.part === 'edit') ? html`<${PackForm} c=${c} id=${route.id} part=${route.id === 'new' ? route.part : ''} mode=${mode} onFreight=${setMode} />` : route.id === 'new' ? home() : html`<${PackPage} key=${route.id} c=${c} id=${route.id} mode=${mode} setMode=${setMode} />`),
     products: () => html`<${Products} c=${c} id=${route.id} mode=${mode} />`,
     subrecipes: () => html`<${SubRecipes} c=${c} id=${route.id} mode=${mode} />`,
-    ingredients: () => (edits && route.id === 'many' ? html`<${ManyRates} c=${c} mode=${mode} />` : html`<${Ingredients} c=${c} id=${!edits && /^(many|new)$/.test(route.id) ? '' : route.id} mode=${mode} />`),
+    checks: () => (route.id === 'rules' ? html`<${RulesPage} c=${c} st=${st} mode=${mode} />` : html`<${ChecksPage} c=${c} st=${st} id=${route.id} mode=${mode} all=${checks} />`),
+    ingredients: () => (route.id === 'doubles' ? html`<${DoublesPage} c=${c} id=${route.part} mode=${mode} />` : edits && route.id === 'many' ? html`<${ManyRates} c=${c} mode=${mode} />` : html`<${Ingredients} c=${c} id=${!edits && /^(many|new)$/.test(route.id) ? '' : route.id} mode=${mode} />`),
     packing: () => html`<${Packing} c=${c} id=${route.id} mode=${mode} />`,
     changes: () => html`<${ChangesPage} c=${c} id=${route.id} mode=${mode} />`,
     whatif: () => html`<${WhatIf} c=${c} input=${input} mode=${mode} setMode=${setMode} />`,
     settings: () => html`<${SettingsPage} c=${c} st=${st} mode=${mode} />`,
   }[route.page] || home;
   return html`<div class="shell"><aside class="side"><div class="brand">Maruti Costing</div>
-      <nav aria-label="Main menu">${MENU.map(([k, t]) => html`<a key=${k} href=${'#/' + k} aria-current=${at === k ? 'page' : undefined}><${Icon} n=${k} />${t}${DRAFT_OF[k] && DRAFT_OF[k].some(hasDraft) && html`<span class="dot" title="Not saved yet"></span>`}</a>`)}</nav>
+      <nav aria-label="Main menu">${MENU.map(([k, t]) => html`<a key=${k} href=${'#/' + k} aria-current=${at === k ? 'page' : undefined}><${Icon} n=${k} />${t}${k === 'checks' && red > 0 && html`<span class="count" title=${plural(red, 'line') + ' under "Fix first"'}>${red}</span>`}${DRAFT_OF[k] && DRAFT_OF[k].some(hasDraft) && html`<span class="dot" title="Not saved yet"></span>`}</a>`)}</nav>
       <div class="grow"></div>${!st.practice && html`<button type="button" class="copy" onClick=${() => setLeaving('open')}><${Icon} n="practice" />Practice copy</button>`}
       <div class="foot">${st.practice ? 'Practice copy of ' + (st.sample ? 'the sample data' : 'your data') + '. Nothing you change here is kept.' : st.sample ? 'Sample data. Nothing here is real.' : html`Trial version. Rates come live from the old app.${/github\.io$/.test(location.hostname) && html` <a href="maruti_costing.html" target="_blank" rel="noopener" style="text-decoration:underline">Open the old app</a>`}<br /><b>${st.user.email}</b>`}</div>
       ${st.practice ? html`<button type="button" class="out" onClick=${closeCopy}>Close practice copy</button>` : !st.only && html`<button type="button" class="out" onClick=${leave}>${st.sample ? 'Close sample' : 'Log out'}</button>`}</aside>
@@ -3021,7 +3723,8 @@ function Frame({ st }) {
       ${st.offline && !st.practice && html`<div class="note warn" role="status"><span><strong>No internet.</strong> The figures are as of ${st.seenAt ? st.seenAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : 'the last update'}. Saving is not possible until it is back.${Date.now() - st.offlineSince > 40000 ? ' If your internet is working, reload the page. Your unsaved work is kept.' : ''}</span>${Date.now() - st.offlineSince > 40000 && html`<button type="button" class="btn" onClick=${() => location.reload()}>Reload</button>`}</div>`}
       ${st.guard === 'open' && html`<div class="note bad"><span><strong>Safety lock is missing.</strong> This login can also change the old app's data. Use the new app's login, or put the new database rules in place.</span></div>`}
       ${st.practice && (st.off || []).length > 0 && html`<div class="note warn"><span>${plural(st.off.length, 'pack shows', 'packs show')} another cost in this practice copy than in your real data: ${listed(st.off.slice(0, 3).map((i) => (c.getPack(i) ? packLabel(c, c.getPack(i)) : 'a removed pack')))}. Please tell Claude.</span></div>`}
-      <${Broken} key=${setOf(st) + route.page + (route.page === 'pack' ? route.id + route.part : route.id === 'many' ? 'many' : '')}>${page()}<//></main>
+      <${Broken} key=${setOf(st) + route.page + sub}>${page()}<//></main>
+      <${Alerts} c=${c} st=${st} all=${checks} mode=${mode} on=${route.page === 'checks'} />
       ${leaving === 'out' && html`<${Ask} title="You have unsaved work" text="If you log out now, it will be lost." yes="Log out" onNo=${() => setLeaving('')} onYes=${leave} />`}
       ${leaving === 'open' && html`<${Pop} title="Open a practice copy?" onClose=${() => setLeaving('')}><p>The app copies ${st.sample ? 'the sample' : 'your real'} data into this window. Change whatever you like: rates, recipes, products, packs, overheads. Nothing is kept, and it ends when you close it.</p><div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${() => setLeaving('')}>Cancel</button><button type="button" class="btn pri" onClick=${openCopy}>Open practice copy</button></div><//>`}
       ${leaving === 'copy' && html`<${Ask} title="Close the practice copy?" text=${(made ? 'Your ' + plural(made, 'practice change') + ' will be gone. ' : 'What you typed will be gone. ') + (st.sample ? 'The sample' : 'Your real') + ' data stays as it was.'} yes="Close it" onNo=${() => setLeaving('')} onYes=${closeCopy} />`}</div>`;
