@@ -15,8 +15,9 @@
                           Practice copy: ingredients, overheads, products and packs can be edited on a copy that is never saved.
   Version 6, 31 Dec 2026: checks for wrong figures after every change, with limits and alerts. Double ingredients can be merged into one.
                           A recipe can no longer contain an item twice or give more than goes in.
-  Parts: 1 calculations, 1b changes, 1c double ingredients, 1d checks, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 7a-7d packing and editors,
-         7e checks, 7f double ingredients, 8 recipe sheets, 9 frame.
+  Version 7, 31 Dec 2026: page "Loading app". Compares its SKU list with the packs. In the trial nothing is sent, in the practice copy it can be tried out.
+  Parts: 1 calculations, 1b changes, 1c double ingredients, 1d checks, 1e Loading app, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 7a-7d packing and editors,
+         7e checks, 7f double ingredients, 7g Loading app, 8 recipe sheets, 9 frame.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
@@ -207,6 +208,15 @@ textarea.inp{height:auto;min-height:2.5rem;padding:.5625rem .625rem;line-height:
 .pair{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem .75rem;padding:.5rem 1rem;border-top:1px solid var(--line);cursor:pointer}
 .pair:hover,.pair[aria-selected="true"]{background:var(--pri-bg)}
 .pair-n{flex:1 1 15rem;border:0;background:none;padding:0;color:inherit;font-weight:600;text-align:left;cursor:pointer}
+.t.ld tbody td,.t.ld tbody th{padding-top:.4375rem;padding-bottom:.4375rem}.t.ld thead th{padding-top:.375rem}
+.t .tk{width:2.75rem;padding-left:1rem;padding-right:0}.t th.tk:last-child,.t td.tk:last-child{padding-left:0;padding-right:.625rem;text-align:right}
+.t.ld tr:not(.more)>:first-child{padding-left:1rem}.t.ld tr>:last-child{padding-right:1rem}.t.ld tr>.tk:last-child{padding-right:.625rem}
+.t.ld tr.sub>td:not(.tk){border-bottom:0;padding-bottom:0;height:1.875rem} /* a fixed height, so that the next figure follows right below */
+.t.ld tr.more>td{padding-top:.125rem}.t.ld tr.end>*{border-bottom:0}
+.t.ld .wide{width:58%}.t.ld .nm{width:41%}.t.ld select.inp,.t.ld textarea.inp{width:100%}
+textarea.inp.low{display:block;height:auto;min-height:2.25rem;padding:.4375rem .75rem;line-height:1.3;resize:none;overflow:hidden}
+.t .small.one{white-space:nowrap}
+.same{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.25rem .875rem;padding:.625rem 1rem;border-top:1px solid var(--line);background:var(--ok-bg);color:var(--ok);font-size:.875rem}
 .alert{position:fixed;right:1.25rem;bottom:1.25rem;z-index:20;width:min(24rem,calc(100vw - 2rem));padding:.875rem 1.125rem 1rem;display:flex;flex-direction:column;gap:.625rem;box-shadow:0 .5rem 1.75rem rgba(10,18,34,.28)}
 .head{display:flex;flex-wrap:wrap;align-items:center;gap:.625rem;padding:.75rem 1rem .5rem}
 .empty{padding:2rem 1rem;text-align:center;color:var(--mut)}
@@ -305,7 +315,7 @@ dialog::backdrop{background:rgba(10,18,34,.5)}
 @media print{
   @page{size:A4 landscape;margin:10mm}
   @page sheet{size:A4 portrait;margin:12mm 10mm}
-  .sheet{page:sheet}
+  .sheet,html.sheets body,html.sheets #print{page:sheet} /* all three, or Firefox adds an empty page */
   html{font-size:16px}
   html:not(.sheets){font-size:11.5px}
   html:not(.sheets) body{background:#fff}
@@ -313,7 +323,7 @@ dialog::backdrop{background:rgba(10,18,34,.5)}
   html.sheets body{background:#fff;color:#111}
   html.sheets body>*:not(#print){display:none!important}
   html.sheets #print{display:block;font-size:15px;color:#111}
-  html:not(.sheets) .shell{display:block}
+  html:not(.sheets) .shell{display:block;min-height:0}
   html:not(.sheets) .side,html:not(.sheets) main .btn,html:not(.sheets) .find,html:not(.sheets) .toast,html:not(.sheets) .alert,html:not(.sheets) .bar{display:none!important}
   html:not(.sheets) .stick{position:static;max-height:none}
   html:not(.sheets) .t thead th{position:static}
@@ -922,6 +932,8 @@ const Costing = (function () {
          mats, links                              packing types, and which type each pack uses
          doubles                                  which ingredient stands for a double entry: { to: id, rate: the rate of the double entry on that day }
          overhead, settings                       one record each
+         skus                                     the SKU list of the Loading app
+         sent, skip                               own notes about it: what was sent last, and "Not in Costing" (see part 1e)
    Nothing is ever deleted: "remove" only sets removed: true, and the calculation then hides the record.
    ===================================================================== */
 const Changes = (function () {
@@ -939,7 +951,7 @@ const Changes = (function () {
   const put = (rec, path, value) => { const [k, ...rest] = path.split('.'); return { ...(rec || {}), [k]: rest.length ? put((rec || {})[k], rest.join('.'), value) : value }; };
 
   /* ---------- finding and replacing one record in the data. The data itself is never altered, a new copy is returned ---------- */
-  const BOX = { mats: ['packing', 'items'], links: ['packing', 'links'], doubles: ['doubles', 'links'] };
+  const BOX = { mats: ['packing', 'items'], links: ['packing', 'links'], doubles: ['doubles', 'links'], sent: ['loading', 'sent'], skip: ['loading', 'skip'] };
   const SINGLE = { overhead: 1, settings: 1 };
   function find(data, l, id) {
     if (SINGLE[l]) return data[l] || null;
@@ -972,9 +984,10 @@ const Changes = (function () {
     }
     return data;
   }
-  // The moves that undo these moves. Undoing "new" hides the record.
+  // The moves that undo these moves. Undoing "new" hides the record. A new SKU is switched off in Loading instead, because entries may use it by then.
   const reverse = (moves) => [...moves].reverse().map((m) => {
     const r = { list: m.list, id: m.id, ...(m.name ? { name: m.name } : {}) };
+    if (m.add && m.list === 'skus') return { ...r, from: { disabled: null, costingVariantId: m.add.costingVariantId }, to: { disabled: true, costingVariantId: null } };
     if (m.add) return { ...r, from: { removed: null }, to: { removed: true } };
     return { ...r, from: m.to || {}, to: m.from || {}, ...(m.push ? { pull: m.push } : {}), ...(m.pull ? { push: m.pull } : {}) };
   });
@@ -1192,7 +1205,7 @@ const Twins = (function () {
   // How many recipes name an ingredient directly.
   const uses = (c, id) => recipes(c, '', [id]).length;
 
-  return { alike, groups, pairKey, moves, recipes, uses };
+  return { alike, groups, pairKey, moves, recipes, uses, words, sound };
 })();
 </script>
 <script id="checks">
@@ -1417,6 +1430,162 @@ const Checks = (function () {
   return { run, open, isOk, fresh, mark, limitsOf, lastStep, isBack, RULES, LIMITS };
 })();
 </script>
+<script id="loading">
+/* =====================================================================
+   1e. LOADING APP
+   Compares the SKU list of the Loading app with the packs, and makes the changes that bring it up to date.
+   No screen code and no database code.
+
+   An SKU in Loading: { id, name, unit, prodCat, disabled, costingVariantId, fillWeightG, pouchesPerUnit, weightPerUnitKg, mrp,
+                        category, productName, subVariety, packingType, source, mappedAt, syncedAt, weightHistory }
+   id, name, unit, prodCat and disabled belong to Loading and are never changed here.
+   costingVariantId is the link to the pack. The other fields come from Costing. Costs and profits are never sent.
+
+   Own notes, in new_settings/loading:  sent  { SKU id: { at, w, p, m, pack, name } }   what was sent last: weight, pouches, MRP
+                                        skip  { SKU id: { on, by } }                     "Not in Costing", or by = name of the SKU that took its place
+                                        leave { pack id: { on } }                        packs that are not to go to Loading
+   ===================================================================== */
+const Loading = (function () {
+  'use strict';
+  const num = Costing.num, list = Costing.list;
+  const text = (s) => String(s === undefined || s === null ? '' : s).trim();
+  const plain = (s) => text(s).toLowerCase().replace(/\u00d7|\*(?=\s*\d)/g, 'x').replace(/\s*x\s*(?=\d)/g, 'x').replace(/\s+/g, ' ');
+
+  /* ---------- what Loading should have for a pack. ready = weight and counts are there ---------- */
+  function want(c, v) {
+    const box = v.packingType === 'box', a = box ? 0 : num((v.primaryBag || {}).pouchesPerBag), b = box ? 0 : num((v.masterBag || {}).primaryBagsPerMaster), p = c.getProduct(v.productId) || {};
+    const pouches = box ? num((v.carton || {}).pouchesPerCarton) : a * b, fill = num(v.fillWeightG);
+    return { ready: fill > 0 && pouches > 0, unit: box ? 'box' : 'bag', a, b, set: { fillWeightG: fill, pouchesPerUnit: pouches, weightPerUnitKg: Math.round(fill * pouches) / 1000, mrp: num(v.mrp), category: text(p.category || v.category), productName: text(p.name || v.productName), subVariety: text(p.subVariety), packingType: text(v.packingType) } };
+  }
+
+  /* ---------- what a name says: "12x14", "1kgX30pkt", "264 Box" ---------- */
+  function parse(name) { // rest = the name without the pack size
+    const n = plain(name), rest = () => n.replace(m[0], ' ');
+    let m = n.match(/(\d+(?:\.\d+)?)\s*(kg|gms?|g)\s*x\s*(\d+)(?:x(\d+))?/); // 1kgX30pkt, 200gX12X5
+    if (m) return { g: Number(m[1]) * (m[2] === 'kg' ? 1000 : 1), n: m[3] * (m[4] || 1), rest: rest() };
+    m = n.match(/(?:\d+x)?(\d+)\s*x\s*(\d+)(?!\d|x\d)/); // 12x14, and 5x12x14 with the price in front
+    if (m) return { a: Number(m[1]), b: Number(m[2]), n: m[1] * m[2], rest: rest() };
+    m = n.match(/(\d+)\s*(?:pcs?|pkts?|pouch(?:es)?)?\s*(?:box|carton|ctn|peti)\b/) || n.match(/\b(?:box|carton|ctn|peti)\s*(?:of\s*)?(\d+)/);
+    return m ? { n: Number(m[1]), box: true, rest: rest() } : null;
+  }
+  const kind = (unit) => (/box|carton|ctn|peti/i.test(unit) ? 'box' : /bag|bori|bora|sack/i.test(unit) ? 'bag' : '');
+  const says = (x) => (!x ? '' : x.g ? (x.g >= 1000 ? x.g / 1000 + ' kg' : x.g + ' g') + ' \u00d7 ' + x.n : x.a ? x.a + ' \u00d7 ' + x.b : 'box of ' + x.n);
+  // Does the SKU still stand for this pack? '' = yes. 'count' or 'unit': it is another pack size, so it needs an SKU of its own. 'weight': only the weight in the name differs.
+  function misfit(s, w) {
+    const x = parse(s.name), k = kind(s.unit);
+    if (k && k !== w.unit) return 'unit';
+    if (x) return x.n !== w.set.pouchesPerUnit ? 'count' : x.g && x.g !== w.set.fillWeightG ? 'weight' : '';
+    return num(s.pouchesPerUnit) > 0 && num(s.pouchesPerUnit) !== w.set.pouchesPerUnit ? 'count' : '';
+  }
+
+  /* ---------- what is different: [field, was, now]. Fields that no app uses are sent along, but are no difference of their own ---------- */
+  const near = (a, b) => Math.abs(num(a) - num(b)) < 0.0005;
+  function different(s, w) {
+    const out = [], n = (f) => { if (!near(s[f], w.set[f])) out.push([f, num(s[f]) || null, w.set[f]]); };
+    n('weightPerUnitKg'); n('pouchesPerUnit');
+    if (!out.length) n('fillWeightG');
+    n('mrp');
+    for (const f of ['productName', 'category']) if (text(s[f]) !== w.set[f]) out.push([f, text(s[f]) || null, w.set[f]]);
+    return out;
+  }
+
+  /* ---------- which pack an SKU without a link could be: the same rule as in the old app, words and pack size ---------- */
+  const SMALL = /^(kg|g|gm|gms|pkt|pkts|pc|pcs|box|bag|bori|carton|ctn|pack|pouch|pouches|rs|mrp|dlx|x)$/;
+  const words = (n) => Twins.words(plain(n).replace(/\d+(?:\.\d+)?/g, ' ')).filter((w) => !SMALL.test(w)).map(Twins.sound);
+  function suggest(s, packs) { // packs = [{ v, w }]. The best first: [{ v, score, sure }]
+    const a = words(s.name), x = parse(s.name), out = [], digits = (t) => plain(t).match(/\d+(?:\.\d+)?/g) || [], more = digits(x ? x.rest : s.name);
+    if (!a.length) return out;
+    for (const { v, w } of packs) {
+      const b = words(w.set.productName);
+      if (!b.length) continue;
+      const hit = a.filter((t) => b.includes(t)).length / Math.max(a.length, b.length);
+      if (!hit) continue;
+      const count = !x ? 0 : x.n === w.set.pouchesPerUnit ? (x.g ? (x.g === w.set.fillWeightG ? 1 : 0.3) : x.box ? (w.unit === 'box' ? 1 : 0.3) : 1) : x.g && x.g === w.set.fillWeightG ? 0.6 : 0;
+      // Other numbers belong to the name ("Boondi No. 2"), or they are the MRP or the weight. If one does not fit, it is another product or another price.
+      const own = digits(w.set.productName), fits = own.every((d) => more.includes(d)) && more.every((d) => own.includes(d) || [w.set.mrp, w.set.fillWeightG].includes(Number(d)));
+      const score = hit * 0.55 + count * 0.45 - (fits ? 0 : 0.05);
+      if (score >= 0.5) out.push({ v, score, sure: fits && hit === 1 && count === 1 && (!kind(s.unit) || kind(s.unit) === w.unit) });
+    }
+    out.sort((p, q) => q.score - p.score || num(p.v.mrp) - num(q.v.mrp));
+    // Two packs that fit equally well: he has to choose.
+    if (out.length > 1 && out[0].sure && out[1].sure) out.forEach((o) => { o.sure = false; });
+    return out.slice(0, 3);
+  }
+
+  /* ---------- a name for a new SKU, in the way the loaders write them ---------- */
+  const weigh = (g) => (g >= 1000 ? Number((g / 1000).toFixed(3)) + 'kg' : Number(g.toFixed(1)) + 'g');
+  function nameFor(w, taken) {
+    const { productName: base, pouchesPerUnit: n, fillWeightG: g, mrp } = w.set, x = base + ' ' + (w.unit === 'box' ? n + ' Box' : w.a > 1 && w.b > 1 ? w.a + 'x' + w.b : weigh(g) + 'X' + n + 'pkt');
+    return taken.has(plain(x)) ? x + ' \u20B9' + mrp : x;
+  }
+  const names = (skus) => new Set(list(skus).map((s) => plain(s.name)));
+
+  /* ---------- the comparison. notes = { sent, skip, leave } ----------
+     diff   linked SKUs with other figures: { s, v, w, lines, stop: '' | 'count' | 'unit' | 'missing', loose: name says another weight, back: the note of the last sending }
+     same   linked SKUs without a difference
+     fresh  packs that Loading does not have: { v, w, name, lost: { id, name, at } if it was there once }
+     free   SKUs without a pack: { s, picks, gone: the pack it was linked to is no longer in Costing }
+     left   what is not shown: { skip, leave, off, bare: packs without a weight or a count } */
+  function compare(c, skus, notes) {
+    const { sent = {}, skip = {}, leave = {} } = notes || {}, all = list(skus), out = { diff: [], same: [], fresh: [], free: [], left: { skip: 0, leave: 0, off: 0, bare: 0 } };
+    const linked = new Set(), packs = new Map(c.packs.map((v) => [v.id, { v, w: want(c, v) }])), open = [];
+    for (const s of all) {
+      const p = packs.get(s.costingVariantId);
+      if (p) linked.add(p.v.id);
+      if (s.disabled) { out.left.off++; continue; }
+      if (!p) { if ((skip[s.id] || {}).on) out.left.skip++; else open.push(s); continue; }
+      const bad = p.w.ready ? misfit(s, p.w) : 'missing', lines = bad === 'missing' ? [] : different(s, p.w);
+      if (!lines.length && (!bad || bad === 'weight')) { out.same.push({ s, v: p.v }); continue; }
+      const n = sent[s.id], back = n && lines.length && near(n.w, p.w.set.weightPerUnitKg) && near(n.p, p.w.set.pouchesPerUnit) && near(n.m, p.w.set.mrp) ? n : null;
+      out.diff.push({ s, v: p.v, w: p.w, lines, stop: bad === 'weight' ? '' : bad, loose: bad === 'weight', back });
+    }
+    // Weights and counts first, then prices, then what only the weight report in Loading uses.
+    const rank = (d) => (d.stop || d.loose || d.lines.some((x) => /^(weight|pouches)/.test(x[0])) ? 0 : d.lines.some((x) => /^(fill|mrp)/.test(x[0])) ? 1 : 2);
+    out.diff = out.diff.map((d, i) => [rank(d), i, d]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
+    const spare = [...packs.values()].filter(({ v, w }) => !linked.has(v.id) && w.ready);
+    for (const s of open) out.free.push({ s, picks: suggest(s, spare.filter(({ v }) => !(leave[v.id] || {}).on)), gone: !!s.costingVariantId });
+    // The same pack cannot be the sure match of two SKUs.
+    const once = new Map(); for (const f of out.free) if (f.picks[0] && f.picks[0].sure) once.set(f.picks[0].v.id, (once.get(f.picks[0].v.id) || 0) + 1);
+    for (const f of out.free) if (f.picks[0] && f.picks[0].sure && once.get(f.picks[0].v.id) > 1) f.picks[0].sure = false;
+    const ids = new Set(all.map((s) => String(s.id))), lost = new Map(Object.entries(sent).filter(([id, n]) => n && n.pack && !ids.has(id)).map(([id, n]) => [n.pack, { id: isNaN(id) ? id : Number(id), name: n.name, at: n.at }]));
+    const taken = names(all);
+    for (const p of packs.values()) {
+      if (linked.has(p.v.id)) continue;
+      if ((leave[p.v.id] || {}).on) { out.left.leave++; continue; }
+      if (!p.w.ready) { out.left.bare++; continue; }
+      const l = lost.get(p.v.id) || null, name = l ? l.name : nameFor(p.w, taken);
+      if (!l) taken.add(plain(name));
+      out.fresh.push({ ...p, name, lost: l });
+    }
+    return out;
+  }
+
+  /* ---------- the changes ----------
+     pick = { update: [SKU id], add: [{ pack, name, old: SKU id it takes the place of, id: only for an SKU that is put back }], link: [{ sku, pack }] } */
+  function moves(data, c, pick, day, now = Date.now()) {
+    const all = list(data.skus), notes = (data.loading || {}).sent || {}, by = (id) => all.find((s) => s.id === id), out = [], pack = (id) => { const v = c.getPack(id); return { v, w: want(c, v) }; };
+    const note = (id, name, v, w) => { const old = notes[id] || {}, to = { at: now, w: w.set.weightPerUnitKg, p: w.set.pouchesPerUnit, m: w.set.mrp, pack: v.id, name }; out.push(Changes.diff('sent', String(id), name, old, to)); };
+    const write = (s, v, w, more) => {
+      const was = num(s.fillWeightG), to = { ...w.set, costingVariantId: v.id, source: 'costing_app', syncedAt: day, ...more };
+      out.push(Changes.diff('skus', s.id, s.name, s, to, was && was !== w.set.fillWeightG ? { push: { field: 'weightHistory', value: { fillWeightG: was, changedTo: w.set.fillWeightG, on: day } } } : {}));
+      note(s.id, s.name, v, w);
+    };
+    for (const id of list(pick.update)) { const s = by(id), { v, w } = pack(s.costingVariantId); write(s, v, w); }
+    for (const l of list(pick.link)) { const { v, w } = pack(l.pack); write(by(l.sku), v, w, { mappedAt: day }); }
+    let next = Math.max(now, ...all.map((s) => (typeof s.id === 'number' ? s.id : 0)));
+    for (const a of list(pick.add)) {
+      const { v, w } = pack(a.pack), id = a.id === undefined || a.id === null ? ++next : a.id, name = text(a.name), old = a.old === undefined || a.old === null ? null : by(a.old);
+      // The old SKU keeps its figures, because its bags are still in stock. Only the link goes over to the new one.
+      if (old) out.push({ list: 'skus', id: old.id, name: old.name, from: { costingVariantId: v.id }, to: { costingVariantId: null } }, { list: 'skip', id: String(old.id), name: old.name, from: { on: null, by: null }, to: { on: true, by: name } });
+      out.push({ list: 'skus', id, name, add: { id, name, unit: w.unit, costingVariantId: v.id, ...w.set, source: 'costing_app', mappedAt: day, syncedAt: day } });
+      note(id, name, v, w);
+    }
+    return out.filter(Boolean);
+  }
+
+  return { want, parse, says, misfit, different, suggest, nameFor, names, plain, compare, moves };
+})();
+</script>
 <script id="sample">
 /* =====================================================================
    2. SAMPLE DATA
@@ -1502,6 +1671,7 @@ const Sample = (function () {
       packExtras: [],
       overhead: { labourPerKg: 6.5, boilerFuelPerKg: 1.5, electricityPerKg: 0.8, indirectPerKg: 0.7 },
       settings: { rev: 1, zeroGstOk: { i01: true, i02: true, i04: true, i05: true, i06: true, i15: true } },
+      loading: { sent: { 5: { at: Date.parse('2026-12-28T18:05:00+05:30'), w: 5.544, p: 264, m: 5, pack: 'v05', name: 'Shahi Masoor 12x22' } }, skip: {}, leave: {} },
     };
     // Lines carry the item's name too, as in the real lists.
     const names = {};
@@ -1510,7 +1680,14 @@ const Sample = (function () {
     d.packs.forEach((v) => { v.productName = d.products.find((p) => p.id === v.productId).name; });
     return d;
   }
-  return { data };
+  // The SKU list of a Loading app that goes with it. Most SKUs fit, the others show what the page is for.
+  function skus() {
+    const c = Costing.create(data()), sku = (id, name, unit, pack, more) => ({ id, name, unit, prodCat: 'namkeen', ...(pack ? { costingVariantId: pack, ...Loading.want(c, c.getPack(pack)).set, source: 'costing_app', syncedAt: '2026-10-02' } : {}), ...more });
+    return [sku(1, 'Aloo Bhujia 12x22', 'bag', 'v01'), sku(2, 'Aloo Bhujia 12x14', 'bag', 'v02'), sku(3, 'Aloo Bhujia 1kgX30pkt', 'bag', 'v03'), sku(4, 'Boondi 1kgX30pkt', 'bag', 'v04', { mrp: 115 }),
+      sku(5, 'Shahi Masoor 12x22', 'bag', 'v05', { fillWeightG: 20, weightPerUnitKg: 5.28 }), sku(6, 'Shahi Masoor 10x12', 'bag', 'v06'), sku(7, 'Moong Mix 12x14', 'bag'), sku(8, 'Heeng Papdi 20 Box', 'box', 'v08'), sku(9, 'Ringo 12x20', 'bag', 'v09', { prodCat: 'snacks' }),
+      sku(10, 'Chilli Garlic Pasta 12x20', 'bag', 'v10', { prodCat: 'snacks' }), sku(11, 'Cornflakes Mix 700gX20pkt', 'bag', 'v11', { pouchesPerUnit: 20, weightPerUnitKg: 14 }), sku(12, 'Mixture 1kgX20pkt', 'bag')];
+  }
+  return { data, skus };
 })();
 </script>
 <script id="store">
@@ -1521,8 +1698,11 @@ const Sample = (function () {
 
    The packing list is one record in new_settings, "packing": the types with their rates, and which type each pack uses.
    What was changed in it stands in a second record, "packing_log", so that every change can be undone.
-   Two more records stand there: "doubles" (which ingredient stands for a double entry, and which pairs are not the same)
-   and "checks" (limits, rules that are switched off, "It's right", and what he has seen already).
+   Three more records stand there: "doubles" (which ingredient stands for a double entry, and which pairs are not the same),
+   "checks" (limits, rules that are switched off, "It's right", and what he has seen already)
+   and "loading" (own notes about the SKU list of the Loading app, see part 1e).
+
+   The Loading app has a database of its own. Its SKU list is read when the page "Loading app" is opened, and nothing is ever written there from the trial version.
 
    Practice copy: a copy of the data in the memory of this window. There everything can be changed, and nothing reaches the database.
    ===================================================================== */
@@ -1536,15 +1716,24 @@ const Store = (function () {
     messagingSenderId: '237752171355',
     appId: '1:237752171355:web:61fb7c4f68b75086abf87e',
   };
+  // The database of the Loading app, the same values as in the old Costing app.
+  const LOADING = {
+    apiKey: 'AIzaSyCiRV8C1smeo9L6DCWaZ7tUIwmomMeONKg',
+    authDomain: 'truck-loading-app-a053f.firebaseapp.com',
+    projectId: 'truck-loading-app-a053f',
+    storageBucket: 'truck-loading-app-a053f.firebasestorage.app',
+    messagingSenderId: '856836961666',
+    appId: '1:856836961666:web:dbdfe6219397fa07818b9b',
+  };
   const OLD = { rms: 'rawMaterials', subs: 'subRecipes', products: 'products', packs: 'packVariants' }; // read only
   const NEW = { newSubs: 'new_subRecipes', newRecipes: 'new_recipes', packExtras: 'new_packs', settings: 'new_settings' };
   const NEEDED = [...Object.keys(OLD), 'overhead', ...Object.keys(NEW)];
-  const PACKING = 'packing', LOG = 'packing_log', DOUBLES = 'doubles', CHECKS = 'checks', LOG_SIZE = 300000; // the oldest entries go when the list of changes gets longer than this
+  const PACKING = 'packing', LOG = 'packing_log', DOUBLES = 'doubles', CHECKS = 'checks', LOADS = 'loading', LOG_SIZE = 300000; // the oldest entries go when the list of changes gets longer than this
   const IDLE_MS = 5 * 60 * 1000;   // logs out after 5 minutes without use, like the old app
   const SAVE_WAIT_MS = 20000;
   const BEAT_MS = 60 * 1000;       // while the page is in use, checks the line to the database once a minute
 
-  let auth = null, db = null, stops = [], timers = [];
+  let auth = null, db = null, ldb = null, stops = [], timers = [];
   const waiting = new Set();       // lists whose last answer did not come from the server
   let state = { stage: 'start', user: null, sample: false, only: false, practice: false, live: null, data: {}, version: 0, offline: false, offlineSince: 0, seenAt: null, slow: false, problem: null, guard: null, byeReason: '', mine: 0 }; // mine = when this window last saved something itself
   const watchers = new Set();
@@ -1665,7 +1854,7 @@ const Store = (function () {
       let value = read();
       const doc = (id) => (key === 'settings' && value.find((d) => d.id === id)) || {};
       if (['rms', 'subs', 'products', 'newSubs'].includes(key)) value = value.map((d) => ({ ...d, name: d.name ? String(d.name) : 'No name' }));
-      have = key === 'settings' ? { ...have, settings: doc('main'), packing: { items: {}, links: {}, ...doc(PACKING) }, doubles: { links: {}, apart: {}, ...doc(DOUBLES) }, checks: doc(CHECKS), log: readLog(doc(LOG)), logRev: doc(LOG).rev || 0 } : { ...have, [key]: value };
+      have = key === 'settings' ? { ...have, settings: doc('main'), packing: { items: {}, links: {}, ...doc(PACKING) }, doubles: { links: {}, apart: {}, ...doc(DOUBLES) }, checks: doc(CHECKS), loading: { sent: {}, skip: {}, leave: {}, ...doc(LOADS) }, log: readLog(doc(LOG)), logRev: doc(LOG).rev || 0 } : { ...have, [key]: value };
       patch = withReal(have);
     }
     if (!waiting.size) { patch.offline = false; patch.seenAt = new Date(); }
@@ -1749,7 +1938,7 @@ const Store = (function () {
   // If they do not show it within 3 seconds, the library has stopped listening: start it again.
   async function arrived(want) {
     const there = () => want.every((w) => {
-      const d = real(), rec = w.list === 'settings' ? { main: d.settings, [PACKING]: d.packing, [DOUBLES]: d.doubles, [CHECKS]: d.checks, [LOG]: { rev: d.logRev } }[w.id] : (d[w.list] || []).find((x) => x.id === w.id);
+      const d = real(), rec = w.list === 'settings' ? { main: d.settings, [PACKING]: d.packing, [DOUBLES]: d.doubles, [CHECKS]: d.checks, [LOADS]: d.loading, [LOG]: { rev: d.logRev } }[w.id] : (d[w.list] || []).find((x) => x.id === w.id);
       return w.rev === null ? !rec : !!rec && (rec.rev || 0) >= w.rev;
     });
     const wait = async (ms) => { const t0 = Date.now(); while (!there() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); return there(); };
@@ -1796,9 +1985,9 @@ const Store = (function () {
       { list: 'settings', id: LOG, patch: (now) => ({ entries: writeLog([...readLog(now), e]) }) },
     ]);
   }
-  // Small notes that change no figure: the limits of the checks, "It's right", "Not the same". They do not stand under Changes.
-  async function note(id, patch) { // id = 'checks' or 'doubles', patch(now) returns the fields to replace
-    if (id !== CHECKS && id !== DOUBLES) throw fail('blocked', 'This app does not write there.');
+  // Small notes that change no figure: the limits of the checks, "It's right", "Not the same", "Not in Costing". They do not stand under Changes.
+  async function note(id, patch) { // id = 'checks', 'doubles' or 'loading', patch(now) returns the fields to replace
+    if (![CHECKS, DOUBLES, LOADS].includes(id)) throw fail('blocked', 'This app does not write there.');
     if (!state.practice && !state.sample) return commit([{ list: 'settings', id, patch: (now) => JSON.parse(JSON.stringify(patch(now))) }], { quiet: true });
     const now = state.data[id] || {};
     set({ data: { ...state.data, [id]: { ...now, ...patch(now) } }, version: state.version + 1 });
@@ -1812,6 +2001,30 @@ const Store = (function () {
     }).filter(Boolean);
   }
 
+  /* ---------- the SKU list of the Loading app: read once, always straight from the server ---------- */
+  async function readLoading() {
+    let skus;
+    if (state.sample) skus = real().skus || Sample.skus();
+    else {
+      if (navigator.onLine === false) throw fail('offline', 'No internet, so the list of the Loading app could not be read.');
+      let snap;
+      try {
+        if (!ldb) ldb = firebase.initializeApp(LOADING, 'costing-new-loading').firestore();
+        snap = await within(15000, ldb.collection('config').doc('skus').get({ source: 'server' }));
+      } catch (e) { throw fail(e.code || 'late', e.code === 'permission-denied' ? 'The Loading app did not let this app read its list.' : 'The list of the Loading app could not be read. Check the internet and press \u201cRead again\u201d.'); }
+      if (!snap.exists || !Array.isArray(snap.data().list)) throw fail('empty', 'There is no SKU list in the Loading app.');
+      skus = snap.data().list.filter((s) => s && typeof s === 'object' && s.id !== undefined && s.id !== null).map((s) => ({ ...s, name: String(s.name || 'No name') }));
+    }
+    if (state.stage !== 'ready') return; // logged out in the meantime
+    const got = { skus, skusAt: Date.now() };
+    if (!state.practice) return set({ data: { ...state.data, ...got }, version: state.version + 1 });
+    // In the practice copy, what was "sent" there is put on top of the fresh list again.
+    const mine = (state.data.log || []).flatMap((e) => e.moves).filter((m) => m.list === 'skus');
+    const data = Changes.apply({ ...state.data, ...got }, mine);
+    data.skus = data.skus.filter((s) => s.name); // an SKU that is no longer in Loading does not come back
+    set({ live: { ...state.live, ...got }, data, version: state.version + 1 });
+  }
+
   /* ---------- practice copy ---------- */
   function openPractice() {
     if (state.practice || state.stage !== 'ready') return;
@@ -1822,17 +2035,17 @@ const Store = (function () {
 
   function startSample(only) { // only = a page that has nothing but the sample, without a login behind it
     closeLists();
-    set({ stage: 'ready', sample: true, only: only === true, practice: false, live: null, user: null, data: { packing: { items: {}, links: {} }, doubles: { links: {}, apart: {} }, checks: {}, log: [], ...Sample.data() }, version: state.version + 1, problem: null, guard: null, offline: false, seenAt: new Date(), byeReason: '' });
+    set({ stage: 'ready', sample: true, only: only === true, practice: false, live: null, user: null, data: { packing: { items: {}, links: {} }, doubles: { links: {}, apart: {} }, checks: {}, loading: { sent: {}, skip: {}, leave: {} }, log: [], ...Sample.data() }, version: state.version + 1, problem: null, guard: null, offline: false, seenAt: new Date(), byeReason: '' });
   }
 
   // This app's own entries, for the backup file.
   function ownEntries() {
     const clean = (r) => ({ ...r, updatedAt: r.updatedAt && r.updatedAt.toDate ? r.updatedAt.toDate().toISOString() : r.updatedAt || null });
     const d = real();
-    return { app: 'maruti-costing-new', savedAt: new Date().toISOString(), settings: clean(d.settings || {}), packing: clean(d.packing || {}), doubles: clean(d.doubles || {}), checks: clean(d.checks || {}), changes: d.log || [], subRecipes: d.newSubs.map(clean), recipes: d.newRecipes.map(clean), packs: d.packExtras.map(clean) };
+    return { app: 'maruti-costing-new', savedAt: new Date().toISOString(), settings: clean(d.settings || {}), packing: clean(d.packing || {}), doubles: clean(d.doubles || {}), checks: clean(d.checks || {}), loading: clean(d.loading || {}), changes: d.log || [], subRecipes: d.newSubs.map(clean), recipes: d.newRecipes.map(clean), packs: d.packExtras.map(clean) };
   }
 
-  return { start, login, logout, startSample, asleep: () => !!asleep, openPractice, closePractice, commit, change, note, newId, newType, checkGuard, checkLine: beat, ownEntries, get: () => state, watch: (f) => { watchers.add(f); return () => watchers.delete(f); } };
+  return { start, login, logout, startSample, asleep: () => !!asleep, openPractice, closePractice, commit, change, note, readLoading, newId, newType, checkGuard, checkLine: beat, ownEntries, get: () => state, watch: (f) => { watchers.add(f); return () => watchers.delete(f); } };
 })();
 </script>
 <script id="screens">
@@ -2026,7 +2239,7 @@ const inPreview = window.self !== window.top;
 const PATHS = {
   packs: 'M4 6h16M4 12h16M4 18h10', checks: 'M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5', products: 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8', subrecipes: 'M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3',
   ingredients: 'M12 21V9M12 9c0-3 2-5 5-5 0 3-2 5-5 5zM12 14c0-3-2-5-5-5 0 3 2 5 5 5zM12 18c0-3 2-5 5-5 0 3-2 5-5 5z', whatif: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
-  packing: 'M6 8h12l1 12H5zM9 8a3 3 0 0 1 6 0', changes: 'M4 5v5h5M4.6 10a8 8 0 1 1-.4 4M12 8v4.5l3 2', practice: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  packing: 'M6 8h12l1 12H5zM9 8a3 3 0 0 1 6 0', loading: 'M3 6h11v10H3zM14 10h4l3 3v3h-7zM7.5 15.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6zM17 15.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z', changes: 'M4 5v5h5M4.6 10a8 8 0 1 1-.4 4M12 8v4.5l3 2', practice: 'M9 9h11v11H9zM5 15H4V4h11v1',
   settings: 'M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M5.6 18.4l2.2-2.2M16.2 7.8l2.2-2.2M12 9a3 3 0 100 6 3 3 0 000-6z', find: 'M11 4.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM16 16l4.5 4.5', back: 'M15 5l-7 7 7 7',
 };
 const Icon = ({ n }) => html`<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d=${PATHS[n]} /></svg>`;
@@ -2059,11 +2272,11 @@ function missingText(c, packs) {
   return packs.length === 1 ? names[0] + ' also uses it, but has data missing.' : packs.length <= 3 ? listed(names) + ' have data missing.' : plural(packs.length, 'more pack uses', 'more packs use') + ' it, but have data missing.';
 }
 // uses(pack): does this pack use what is being changed? Needed only to mention packs with missing data. by = 'cost' or 'profit', the middle column.
-function Effect({ c, after, mode, title = 'What this changes', heads = ['Profit now', 'After'], first, uses, by = 'cost', note, chip, ready, children }) { // ready = the effect, if the page has worked it out already
+function Effect({ c, after, mode, title = 'What this changes', heads = ['Profit now', 'After'], first, uses, by = 'cost', note, chip, ready, quiet, children }) { // ready = the effect, if the page has worked it out already. quiet = no word about local or outstation
   const e = useMemo(() => ready || Changes.effect(c, after, mode, uses), [c, after, mode]), [all, setAll] = useState(false);
   const rows = all ? e.rows : e.rows.slice(0, 8), rest = missingText(c, e.missing);
   const figure = (r) => { if (!r.was) return 'new'; if (!r.is) return DASH; const d = by === 'cost' ? r.dCost : r.y.profit - r.x.profit; return Math.abs(d) < 0.005 ? DASH : (d > 0 ? '+' : '') + money(d); };
-  return html`<section class="card effect"><div class="row" style="padding:0 1.125rem;gap:.625rem"><h2>${title}</h2>${chip}<div class="grow"></div><span class="small mut">${mode === 'out' ? 'Outstation' : 'Local'}</span></div>
+  return html`<section class="card effect"><div class="row" style="padding:0 1.125rem;gap:.625rem"><h2>${title}</h2>${chip}<div class="grow"></div>${!quiet && html`<span class="small mut">${mode === 'out' ? 'Outstation' : 'Local'}</span>`}</div>
     <p style="padding:.375rem 1.125rem .25rem" role="status">${first ? first(e) : sumUp(e)}</p>
     ${rows.length > 0 && html`<div class=${all && e.rows.length > 12 ? 'long' : ''}><table class="t low flat fx"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">${by === 'cost' ? 'Cost ₹' : 'Profit ₹'}</th><th scope="col" class="r wrap">${heads[0]}</th><th scope="col" class="r">${heads[1]}</th></tr></thead><tbody>
       ${rows.map((r) => html`<tr key=${r.v.id}><td>${packLabel(after, r.v)}</td><td class="r">${figure(r)}</td><td class="r">${r.was ? pct(r.x.profitPct) : DASH}</td><td class="r">${r.is ? html`<${Pct} c=${after} v=${r.y.profitPct} />` : html`<${Chip} kind="bad">Missing<//>`}</td></tr>`)}</tbody></table></div>`}
@@ -3279,7 +3492,7 @@ function LaminateBox({ size, type, onUse, onClose }) {
 /* =====================================================================
    7d. PAGE: Changes. Every save with its old values, and Undo, which shows its effect first
    ===================================================================== */
-const SHOW = [['all', 'Everything'], ['rates', 'Rates'], ['packing', 'Packing materials'], ['overheads', 'Overheads and settings'], ['products', 'Products and sub-recipes'], ['packs', 'Packs']];
+const SHOW = [['all', 'Everything'], ['rates', 'Rates'], ['packing', 'Packing materials'], ['overheads', 'Overheads and settings'], ['products', 'Products and sub-recipes'], ['packs', 'Packs'], ['loading', 'Loading app']];
 function whenText(at) {
   const d = new Date(at), day = (x) => x.toLocaleDateString('en-CA'), time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), y = new Date();
   const gone = Math.round((new Date(day(y)) - new Date(day(d))) / 864e5);
@@ -3309,7 +3522,7 @@ function ChangesPage({ c, id, mode }) {
           ${list(e.lines).map((l, i) => (Array.isArray(l) ? html`<${Line} key=${i} label=${l[0]} value=${html`${l[1] && html`<span class="mut">${l[1]} →</span> `}${l[2]}`} />` : html`<p key=${i} style="padding:.375rem 0">${l}</p>`))}${open && html`<p style="margin-top:.5rem"><a class="link" href=${open}>Open ${e.moves[0].list === 'packs' ? 'pack' : e.moves[0].list === 'mats' ? 'type' : 'it'}</a></p>`}</section>
         ${gone ? html`<section class="card pad"><p>This was undone ${whenText(gone.at).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}. To bring it back, undo the undoing: <a class="link" href=${'#/changes/' + gone.id}>open it</a>.</p></section>`
           : back.stop ? html`<section class="card pad"><h2>Undo</h2><p style="margin-top:.375rem">Not possible now. ${back.stop}</p></section>`
-          : html`<${Effect} c=${c} after=${back.after} mode=${mode} title="What undoing changes" note=${(back.later.length ? listed([...new Set(back.later.map((m) => m.name || 'One item'))].slice(0, 4)) + (back.later.length > 4 ? ' and others' : '') + ' changed again later and stay' + (back.later.length === 1 ? 's' : '') + ' as now. ' : '') + 'Undoing is listed as a change too, so you can also undo that.'}><button type="button" class="btn pri" style="flex:1" disabled=${busy} onClick=${undo}>${busy ? 'Saving…' : 'Undo this change'}</button><//>`}`}</div></div></div>`}${cut}`;
+          : html`<${Effect} c=${c} after=${back.after} mode=${mode} title="What undoing changes" quiet=${e.kind === 'loading'} first=${e.kind === 'loading' ? () => 'The SKUs in Loading get their old figures back. New SKUs are switched off there. Costs and profits stay the same.' : undefined} note=${(back.later.length ? listed([...new Set(back.later.map((m) => m.name || 'One item'))].slice(0, 4)) + (back.later.length > 4 ? ' and others' : '') + ' changed again later and stay' + (back.later.length === 1 ? 's' : '') + ' as now. ' : '') + 'Undoing is listed as a change too, so you can also undo that.'}><button type="button" class="btn pri" style="flex:1" disabled=${busy} onClick=${undo}>${busy ? 'Saving…' : 'Undo this change'}</button><//>`}`}</div></div></div>`}${cut}`;
 }
 
 /* =====================================================================
@@ -3584,6 +3797,97 @@ function DoublesPage({ c, id, mode }) {
 }
 
 /* =====================================================================
+   7g. PAGE: Loading app. Shows where its SKU list differs from the packs, and sends what is ticked
+   In the trial it only compares. Sending works in the practice copy, and for real after the switch.
+   ===================================================================== */
+const clock = (at) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+const SKU_WHAT = { weightPerUnitKg: ['Weight', (x) => kgText(x)], pouchesPerUnit: ['Pouches', (x) => tidy(x)], fillWeightG: ['One pouch', (x) => grams(x)], mrp: ['MRP', (x) => RS + price(x)], productName: ['Product', String], category: ['Group', (x) => cap(String(x))] };
+const skuText = (f, x) => (x === null || x === undefined || x === '' ? DASH : SKU_WHAT[f][1](x));
+const packShort = (v) => RS + tidy(num(v.mrp)) + ', ' + grams(v.fillWeightG);
+const packLong = (c, v) => packName(c, v) + ', ' + grams(v.fillWeightG) + ', ' + packedAs(v);
+const markSku = (field, id, on, text) => Store.note('loading', (now) => { const l = { ...(now[field] || {}) }; if (on) l[id] = { on: true }; else delete l[id]; return { [field]: l }; }).then(() => say(text), (e) => say(e.message, 'bad'));
+
+// A name field that grows with its text, because the names are long. Always one line of text, without line breaks.
+function NameField({ label, value, wrong, onChange }) {
+  const ref = useRef(), fit = () => { const e = ref.current; if (e) { e.style.height = 'auto'; e.style.height = e.scrollHeight + 2 + 'px'; } };
+  useLayoutEffect(fit, [value]);
+  useEffect(() => { addEventListener('resize', fit); return () => removeEventListener('resize', fit); }, []);
+  return html`<textarea rows="1" class=${'inp low' + (wrong ? ' wrong' : '')} aria-invalid=${wrong ? 'true' : undefined} aria-label=${label} spellcheck=${false} ref=${ref} value=${value} onKeyDown=${(e) => { if (e.key === 'Enter') e.preventDefault(); }} onInput=${(e) => onChange(e.target.value.replace(/\s*[\r\n]+\s*/g, ' '))} />`;
+}
+
+function LoadingPage({ c, st }) {
+  const { skus, skusAt, loading: notes, log } = st.data, can = c.merged, [go, busy, cut] = useChange(), [q, setQ] = useKept('ld.q', ''), [reading, setReading] = useState(false), [problem, setProblem] = useState(''), [open, setOpen] = useState({});
+  // What he chose: tick { key: true or false }, name { pack: text }, link { SKU: pack }, make { pack: SKU it takes the place of }. Everything else is worked out.
+  const NONE = { tick: {}, name: {}, link: {}, make: {} }, [pick, setPick] = useKept('ld.pick', NONE), set = (part, key, value) => setPick({ ...pick, [part]: { ...pick[part], [key]: value } });
+  const read = async () => { setReading(true); let ok = true; try { await Store.readLoading(); setProblem(''); } catch (e) { setProblem(e.message); ok = false; } setReading(false); return ok; };
+  useEffect(() => { read(); }, []); // the list is read each time the page is opened
+  const r = useMemo(() => (skus ? Loading.compare(c, skus, notes) : null), [c, skus, notes]);
+  const top = html`<${Top} title="Loading app"><span class="small mut" role="status">${reading ? 'Reading the list\u2026' : skusAt ? 'List read at ' + clock(skusAt) : ''}</span><button type="button" class="btn" disabled=${reading} onClick=${read}>Read again</button><${Find} label="Search SKUs" value=${q} onChange=${setQ} /><//>`, bad = problem && html`<div class="note bad" role="alert"><span>${problem}${r ? ' The figures below are from ' + clock(skusAt) + '.' : ''}</span></div>`;
+  if (!r) return html`${top}${bad || html`<div class="card empty">Reading the SKU list of the Loading app\u2026</div>`}`;
+
+  const packOf = (id) => c.getPack(id), taken = Loading.names(skus), ticked = (key, first) => (pick.tick[key] === undefined ? first : pick.tick[key]);
+  /* SKUs without a pack: the choice, and whether it is confirmed */
+  const free = r.free.map((f) => { const first = f.picks[0], own = pick.link[f.s.id], to = own === '?' ? '' : own !== undefined && (own === '' || packOf(own)) ? own : first ? first.v.id : ''; return { ...f, to, asks: own === '?', on: !!to && ticked('l' + f.s.id, own ? true : !!first && first.sure), first }; });
+  const wanted = new Map(); for (const f of free) if (f.on) wanted.set(f.to, (wanted.get(f.to) || 0) + 1);
+  const linking = new Set(free.filter((f) => f.on || (f.first && f.first.sure && f.to === f.first.v.id)).map((f) => f.to)); // such a pack is not offered as new
+  /* packs for a new SKU: those that Loading does not have, and those whose count has changed */
+  const made = r.diff.filter((d) => ['count', 'unit'].includes(d.stop) && pick.make[d.v.id] === d.s.id).map((d) => ({ v: d.v, w: d.w, old: d.s, name: Loading.nameFor(d.w, taken) }));
+  const fresh = [...made, ...r.fresh.filter((f) => !linking.has(f.v.id))].map((f) => ({ ...f, text: pick.name[f.v.id] === undefined ? f.name : pick.name[f.v.id], on: ticked('a' + f.v.id, !!f.old || !!f.lost) }));
+  const count = new Map(); for (const f of fresh) if (f.on) { const k = Loading.plain(f.text); count.set(k, (count.get(k) || 0) + 1); }
+  const nameFault = (f) => (!f.on ? '' : !f.text.trim() ? 'A name is missing' : !f.lost && taken.has(Loading.plain(f.text)) ? 'There is an SKU with this name' : count.get(Loading.plain(f.text)) > 1 ? 'Two SKUs would have this name' : '');
+  const diff = r.diff.filter((d) => pick.make[d.v.id] !== d.s.id).map((d) => ({ ...d, on: !d.stop && ticked('u' + d.s.id, !d.loose) }));
+  const upd = diff.filter((d) => d.on), add = fresh.filter((f) => f.on), lnk = free.filter((f) => f.on), total = upd.length + add.length + lnk.length, faults = add.filter(nameFault).length + lnk.filter((f) => wanted.get(f.to) > 1).length;
+  const send = async () => {
+    // The moves hold what he saw. The list is then read once more, and if one of these figures is another one there by now, nothing is sent.
+    const moves = Loading.moves(st.data, c, { update: upd.map((d) => d.s.id), link: lnk.map((f) => ({ sku: f.s.id, pack: f.to })), add: add.map((f) => ({ pack: f.v.id, name: f.text, old: f.old && f.old.id, id: f.lost && f.lost.id })) }, today());
+    const l = [...upd.flatMap((d) => d.lines.map(([f, was, now]) => [d.s.name, SKU_WHAT[f][0] + ' ' + skuText(f, was), skuText(f, now)])), ...add.map((f) => 'New: ' + f.text.trim() + ', ' + kgText(f.w.set.weightPerUnitKg)), ...lnk.map((f) => f.s.name + ' linked to ' + packLong(c, packOf(f.to)))];
+    if (await read()) go({ what: 'Sent to Loading', kind: 'loading', lines: l.length > 30 ? [...l.slice(0, 29), 'and ' + (l.length - 29) + ' more lines'] : l, moves }, st.practice ? 'Sent, in this practice copy only' : 'Sent to Loading', () => setPick(NONE), 'all');
+  };
+
+  /* ---------- the three lists ---------- */
+  const MANY = 12, some = (key, l) => (open[key] || q ? l : l.slice(0, MANY)), more = (key, l, what) => l.length > MANY && !q && html`<p style="padding:.625rem 1rem .75rem;border-top:1px solid var(--line)"><button type="button" class="link" onClick=${() => setOpen({ ...open, [key]: !open[key] })}>${open[key] ? 'Show only the first ' + MANY : 'Show all ' + l.length + ' ' + what}</button></p>`;
+  const tick = (key, on, label, off, span = 1) => html`<td class="tk" rowspan=${span}>${!off && html`<input type="checkbox" class="tick" aria-label=${label} checked=${on} onChange=${() => set('tick', key, !on)} />`}</td>`;
+  const head = (title, n, what) => html`<div class="head"><h2>${title}</h2><div class="grow"></div><span class="small mut">${plural(n, what)}</span></div>`;
+  const find = (...t) => has(t.join(' '), q), dRows = diff.filter((d) => find(d.s.name, packLong(c, d.v))), sRows = r.same.filter((d) => find(d.s.name, packLong(c, d.v))), nRows = fresh.filter((f) => find(f.text, packLong(c, f.v))), fRows = free.filter((f) => find(f.s.name, f.to ? packLong(c, packOf(f.to)) : ''));
+  // One row for each figure that differs: [what, in Loading, new, long text]
+  const nameCount = (d) => Loading.says(Loading.parse(d.s.name)).replace(/^.*(?:kg|g) \u00d7 |^box of /, ''), packCount = (d) => (d.w.a > 1 && d.w.b > 1 ? d.w.a + ' \u00d7 ' + d.w.b : tidy(d.w.set.pouchesPerUnit));
+  // An SKU whose figures are right, but whose name or unit says something else, gets a line for that.
+  const lines = (d) => (d.lines.length ? d.lines.map(([f, was, now]) => (f !== 'pouchesPerUnit' ? [SKU_WHAT[f][0], skuText(f, was), skuText(f, now), f === 'productName'] : [SKU_WHAT[f][0], (Loading.parse(d.s.name) || {}).n === was ? nameCount(d) : skuText(f, was), packCount(d)]))
+    : d.stop === 'unit' ? [['Packed in', d.s.unit, d.w.unit]] : d.stop === 'count' ? [['Count in the name', nameCount(d), packCount(d)]] : [['', '', '']]);
+  const spare = c.packs.filter((v) => !skus.some((s) => s.costingVariantId === v.id) && Loading.want(c, v).ready);
+  const chooser = (f) => (f.asks ? html`<${SearchPick} label=${'Pack for ' + f.s.name} empty="No pack matches." items=${spare.map((v) => ({ id: v.id, name: packName(c, v), note: grams(v.fillWeightG) + ', ' + packedAs(v) }))} onPick=${(x) => setPick({ ...pick, link: { ...pick.link, [f.s.id]: x.id }, tick: { ...pick.tick, ['l' + f.s.id]: true } })} />`
+    : html`<select class="inp low" aria-label=${'Pack in Costing for ' + f.s.name} value=${f.to} onChange=${(e) => { const x = e.target.value; if (x === '-') { e.target.value = f.to; markSku('skip', f.s.id, true, 'Marked as not in Costing.'); } else setPick({ ...pick, link: { ...pick.link, [f.s.id]: x }, tick: { ...pick.tick, ['l' + f.s.id]: x !== '' && x !== '?' } }); }}>
+        <option value="">Choose a pack</option>${[...f.picks.map((p) => p.v), ...(f.to && !f.picks.some((p) => p.v.id === f.to) ? [packOf(f.to)] : [])].map((v) => html`<option key=${v.id} value=${v.id}>${packLong(c, v)}</option>`)}<option value="?">Another pack\u2026</option><option value="-">Not in Costing</option></select>`);
+  const left = r.left, hidden = left.skip + left.leave;
+  const sent = [...(log || [])].reverse().filter((e) => e.kind === 'loading' && !e.undo && !Changes.undone(log).has(e.id)), n = (l, one, many) => (l ? l + ' ' + (l === 1 ? one : many) : '');
+  const say3 = [upd.length && plural(upd.length, 'SKU changes', 'SKUs change'), add.length && n(add.length, 'is new', 'are new'), lnk.length && n(lnk.length, 'gets linked', 'get linked')].filter(Boolean), heavier = upd.some((d) => d.lines.some((x) => x[0] === 'weightPerUnitKg')) || lnk.length > 0;
+  return html`${top}${bad}
+    <div class="fit"><div class="split wide-left free"><div class="stack">
+      <section class="card tbl">${head('Different in Loading', diff.length, 'SKU')}${dRows.length > 0 && html`<table class="t flat ld"><thead><tr>${can && html`<th scope="col" class="tk"><span class="small"></span></th>`}<th scope="col">SKU in Loading</th><th scope="col">What</th><th scope="col" class="r">In Loading</th><th scope="col" class="r">New</th></tr></thead><tbody>
+          ${some('diff', dRows).map((d, n, all) => lines(d).map(([what, was, now, text], k, l) => html`<tr key=${d.s.id + ' ' + k} class=${'top' + (k ? ' more' : '') + (k < l.length - 1 ? ' sub' : '') + (n === all.length - 1 ? ' end' : '')}>${k === 0 && html`${can && tick('u' + d.s.id, d.on, 'Send ' + d.s.name, !!d.stop, l.length)}<th scope="row" rowspan=${l.length}><a href=${'#/pack/' + d.v.id}>${d.s.name}</a> <span class="small one">${packShort(d.v)}</span>
+              ${(d.back || d.stop || d.loose) && html`<div class="row" style="gap:.375rem .625rem;margin-top:.25rem">${d.back && html`<${Chip} kind="warn">Sent on ${dateText(new Date(d.back.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}, the old figure is back<//>`}${d.stop === 'missing' ? html`<${Chip} kind="bad">Weight or count is missing in the pack<//>` : (d.stop || d.loose) && html`<${Chip} kind="warn">${d.stop === 'unit' ? 'It is a ' + (d.w.unit === 'box' ? 'box' : 'bag') + ' now' : Loading.parse(d.s.name) ? 'Name says ' + Loading.says(Loading.parse(d.s.name)) : 'Another number of pouches'}<//>`}${can && ['count', 'unit'].includes(d.stop) && html`<button type="button" class="link" onClick=${() => set('make', d.v.id, d.s.id)}>Make a new SKU</button>`}</div>`}</th>`}
+            <td>${what}</td><td class=${'r mut' + (text ? ' wrap' : '')}>${was}</td><td class=${'r' + (text ? ' wrap' : '')}><b>${now}</b></td></tr>`))}</tbody></table>`}${more('diff', dRows, 'SKUs')}
+        ${r.same.length > 0 && html`<div class="same"><span>${diff.length ? plural(r.same.length, 'more SKU is', 'more SKUs are') + ' the same in both apps.' : 'All ' + r.same.length + ' linked SKUs are the same in both apps.'}</span><button type="button" class="link" onClick=${() => setOpen({ ...open, same: !open.same })}>${open.same ? 'Hide them' : 'Show them'}</button></div>`}
+        ${(open.same || q) && sRows.length > 0 && html`<table class="t flat ld"><tbody>${sRows.map((d) => html`<tr key=${d.s.id}><th scope="row"><a href=${'#/pack/' + d.v.id}>${d.s.name}</a> <span class="small one">${packShort(d.v)}</span></th><td class="r">${kgText(num(d.s.weightPerUnitKg))}</td></tr>`)}</tbody></table>`}
+        ${!diff.length && !r.same.length && html`<p class="mut" style="padding:.25rem 1rem .875rem">No SKU in Loading is linked to a pack yet.</p>`}</section>
+      ${fresh.length > 0 && html`<section class="card tbl">${head('Not in Loading yet', fresh.length, 'pack')}${nRows.length > 0 && html`<table class="t flat ld"><thead><tr>${can && html`<th scope="col" class="tk"><span class="small"></span></th>`}<th scope="col">Pack in Costing</th><th scope="col" class=${can ? 'nm' : ''}>${can ? 'Name for the new SKU' : 'Packed as'}</th><th scope="col" class="r">Weight</th><th scope="col" class="tk"><span class="small"></span></th></tr></thead><tbody>
+          ${some('fresh', nRows).map((f) => { const wrong = nameFault(f); return html`<tr key=${f.v.id}>${can && tick('a' + f.v.id, f.on, 'Send ' + packLabel(c, f.v))}<th scope="row"><a href=${'#/pack/' + f.v.id}>${packName(c, f.v)}</a> <span class="small one">${grams(f.v.fillWeightG)}</span>${f.lost && html`<div style="margin-top:.25rem"><${Chip} kind="warn">Was sent on ${dateText(new Date(f.lost.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}, then lost in Loading<//></div>`}${f.old && html`<div class="small mut">In place of ${f.old.name}</div>`}</th>
+            <td style=${can ? '' : 'white-space:nowrap'}>${!can ? packedAs(f.v) : f.lost ? f.name : !f.on ? html`<span class="mut">${f.text}</span>` : html`<${NameField} label=${'Name for the new SKU, ' + packLabel(c, f.v)} value=${f.text} wrong=${wrong} onChange=${(x) => set('name', f.v.id, x)} />${wrong && html`<p class="err small" style="margin-top:.25rem">${wrong}</p>`}`}</td><td class="r">${kgText(f.w.set.weightPerUnitKg)}</td>
+            <td class="tk">${f.old ? html`<button type="button" class="x" aria-label=${'Take ' + packLabel(c, f.v) + ' back'} title="Take back" onClick=${() => set('make', f.v.id, null)}>\u00d7</button>` : html`<button type="button" class="x" aria-label=${'Leave ' + packLabel(c, f.v) + ' out'} title="Leave out: this pack is not to go to Loading" onClick=${() => markSku('leave', f.v.id, true, 'Left out.')}>\u00d7</button>`}</td></tr>`; })}</tbody></table>`}${more('fresh', nRows, 'packs')}</section>`}
+      ${free.length > 0 && html`<section class="card tbl">${head('SKUs without a pack', free.length, 'SKU')}${fRows.length > 0 && html`<table class="t flat ld"><thead><tr>${can && html`<th scope="col" class="tk"><span class="small"></span></th>`}<th scope="col">SKU in Loading</th><th scope="col">Pack in Costing</th>${!can && html`<th scope="col"><span class="small"></span></th>`}</tr></thead><tbody>
+          ${some('free', fRows).map((f) => { const twice = f.on && wanted.get(f.to) > 1; return html`<tr key=${f.s.id}>${can && tick('l' + f.s.id, f.on, 'Link ' + f.s.name, !f.to)}<th scope="row">${f.s.name}${f.gone && html`<div class="small mut">Its pack is no longer in Costing</div>`}</th><td class=${can ? 'wide' : ''}>${can ? chooser(f) : f.first ? html`${packLong(c, f.first.v)}<div class="small mut">${f.first.sure ? 'Best match' : 'Similar, not sure'}</div>` : html`<span class="mut">None found</span>`}${can && !f.asks && html`<div class="small mut" style="margin-top:.25rem">${f.to ? (pick.link[f.s.id] ? 'Your choice' : f.first.sure ? 'Best match' : 'Similar, not sure') + ': ' + packShort(packOf(f.to)) + ', ' + packedAs(packOf(f.to)) : f.first ? 'No pack chosen' : 'None found'}</div>`}${twice && html`<p class="err small" style="margin-top:.25rem">Chosen for two SKUs</p>`}</td>${!can && html`<td class="r"><button type="button" class="link small" onClick=${() => markSku('skip', f.s.id, true, 'Marked as not in Costing.')}>Not in Costing</button></td>`}</tr>`; })}</tbody></table>`}${more('free', fRows, 'SKUs')}</section>`}
+      ${q && !dRows.length && !sRows.length && !nRows.length && !fRows.length && html`<div class="card empty">Nothing matches \u201c${q}\u201d.</div>`}
+      ${(hidden > 0 || left.bare > 0 || left.off > 0) && html`<div class="small mut" style="padding:0 .25rem;display:grid;gap:.25rem">${hidden > 0 && html`<div>${[n(left.skip, 'SKU is marked as \u201cNot in Costing\u201d', 'SKUs are marked as \u201cNot in Costing\u201d'), n(left.leave, 'pack is left out', 'packs are left out')].filter(Boolean).join(', ')}. <button type="button" class="link small" onClick=${() => setOpen({ ...open, left: !open.left })}>${open.left ? 'Hide' : 'Show'}</button></div>`}
+        ${left.bare > 0 && html`<div>${n(left.bare, 'pack has', 'packs have')} no weight or no count yet, so ${left.bare === 1 ? 'it is' : 'they are'} not offered.</div>`}${left.off > 0 && html`<div>${n(left.off, 'SKU is', 'SKUs are')} switched off in Loading and not compared.</div>`}</div>`}
+      ${open.left && hidden > 0 && html`<section class="card tbl"><table class="t flat ld"><tbody>${skus.filter((s) => ((notes.skip || {})[s.id] || {}).on && !packOf(s.costingVariantId)).map((s) => html`<tr key=${'s' + s.id}><th scope="row">${s.name}</th><td class="mut">${notes.skip[s.id].by ? 'Replaced by ' + notes.skip[s.id].by : 'Not in Costing'}</td><td class="r"><button type="button" class="link small" onClick=${() => markSku('skip', s.id, false, 'It is in the list again.')}>Bring back</button></td></tr>`)}${c.packs.filter((v) => ((notes.leave || {})[v.id] || {}).on).map((v) => html`<tr key=${'v' + v.id}><th scope="row">${packLabel(c, v)}</th><td class="mut">Left out</td><td class="r"><button type="button" class="link small" onClick=${() => markSku('leave', v.id, false, 'It is in the list again.')}>Bring back</button></td></tr>`)}</tbody></table></section>`}</div>
+      <div class="stack stick">${can ? html`<section class="card pad"><div class="row"><h2>What this changes</h2><div class="grow"></div><span class="small mut">${plural(total, 'SKU')}</span></div><p style="margin:.375rem 0 .25rem" role="status"><strong>${total ? listed(say3) + '.' : 'Nothing is ticked.'}</strong></p>
+          ${total > 0 && html`${heavier && html`<${Line} label="New entries and karigar payment" value="new weight" /><${Line} label="Entries made since August 2026" value="keep their weight" />`}${add.length > 0 && html`<${Line} label="Namkeen or snacks for new SKUs" value="choose it in Loading" />`}${add.some((f) => f.old) && html`<${Line} label="SKU with the old count" value="stays for the old bags" />`}<${Line} label="SKU names in Loading" value="not changed" /><${Line} label="Costs and profits" value="not sent" cls="last" /><p class="small mut" style="margin-top:.375rem">Each Loading computer takes it over at its next login.</p>`}
+          ${faults > 0 && html`<p class="err" style="margin-top:.5rem">Correct the red ${faults === 1 ? 'line' : 'lines'} first.</p>`}<div class="row" style="gap:.625rem;margin-top:.75rem"><button type="button" class="btn pri" style="flex:1" disabled=${busy || reading || !total || faults > 0} onClick=${send}>${busy ? 'Sending\u2026' : 'Send to Loading'}</button><button type="button" class="btn" disabled=${busy || Changes.same(pick, NONE)} onClick=${() => setPick(NONE)}>Discard</button></div></section>`
+        : html`<section class="card pad"><h2>During the trial</h2><p style="margin-top:.375rem">This page only compares. Nothing is sent to the Loading app from here before the switch.</p><p style="margin-top:.5rem">In the <b>practice copy</b> you can try out how sending works. Until the switch, the button \u201cSync to Loading\u201d in the old app goes on doing this.</p></section>`}
+        ${sent.length > 0 && html`<section class="card pad"><div class="row"><h2>Sent before</h2><div class="grow"></div><a class="link" href="#/changes" onClick=${() => { kept['log.kind'] = 'loading'; kept['log.q'] = ''; }}>See in Changes</a></div><div style="margin-top:.25rem">${sent.slice(0, 5).map((e, i) => html`<${Line} key=${e.id} label=${whenText(e.at)} value=${plural(e.moves.filter((m) => m.list === 'skus' && !(m.to && m.to.costingVariantId === null)).length, 'SKU')} cls=${i === Math.min(sent.length, 5) - 1 ? 'last' : ''} />`)}</div></section>`}</div></div></div>${cut}`;
+}
+
+/* =====================================================================
    8. RECIPE SHEETS for the factory floor: Hindi and English, no costs
    ===================================================================== */
 const SheetRows = ({ rows, times }) => html`<table><thead><tr><th class="n">#</th><th class="n">✓</th><th>सामग्री / Ingredient</th><th class="q">मात्रा / Qty</th></tr></thead><tbody>${rows.map((r, i) => html`<tr key=${i}><td class="n">${i + 1}</td><td class="n"><span class="tick"></span></td><td>${r.name}${r.type === 'sub' && html`<span class="kind">तैयार / PREPARED</span>`}</td><td class="q">${sheetQty(r.qty * times)}</td></tr>`)}</tbody></table>`;
@@ -3626,7 +3930,7 @@ function PrintBox({ c, items, onClose }) {
 /* =====================================================================
    9. THE FRAME: login, menu, and which page is open
    ===================================================================== */
-const MENU = [['packs', 'All packs'], ['checks', 'Checks'], ['products', 'Products'], ['subrecipes', 'Sub-recipes'], ['ingredients', 'Ingredients'], ['packing', 'Packing materials'], ['whatif', 'What-if'], ['changes', 'Changes'], ['settings', 'Settings']];
+const MENU = [['packs', 'All packs'], ['checks', 'Checks'], ['products', 'Products'], ['subrecipes', 'Sub-recipes'], ['ingredients', 'Ingredients'], ['packing', 'Packing materials'], ['whatif', 'What-if'], ['loading', 'Loading app'], ['changes', 'Changes'], ['settings', 'Settings']];
 const DRAFT_OF = { packs: ['wage:', 'pack:'], checks: ['checks'], products: ['recipe:', 'product:'], subrecipes: ['sub:'], ingredients: ['rm'], packing: ['mat', 'first'], settings: ['settings'] };
 
 function readRoute() { // #/page/id/part
@@ -3712,6 +4016,7 @@ function Frame({ st }) {
     packing: () => html`<${Packing} c=${c} id=${route.id} mode=${mode} />`,
     changes: () => html`<${ChangesPage} c=${c} id=${route.id} mode=${mode} />`,
     whatif: () => html`<${WhatIf} c=${c} input=${input} mode=${mode} setMode=${setMode} />`,
+    loading: () => html`<${LoadingPage} c=${c} st=${st} />`,
     settings: () => html`<${SettingsPage} c=${c} st=${st} mode=${mode} />`,
   }[route.page] || home;
   return html`<div class="shell"><aside class="side"><div class="brand">Maruti Costing</div>
