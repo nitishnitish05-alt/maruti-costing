@@ -4670,6 +4670,7 @@ function lastBackup(own) { // [text, does it need one?]
 }
 function saveBackup(st) { // always the real data, never a practice copy
   const d = new Date(), two = (n) => String(n).padStart(2, '0');
+  if (inPreview && st.sample) return void Store.note('backup', () => ({ at: Date.now() })).then(() => say('This try-out copy cannot save a file. You can go on all the same.')); // so that the steps of the switch can be tried there, too
   if (saveFile('Maruti Costing backup ' + today() + ' ' + two(d.getHours()) + '-' + two(d.getMinutes()) + '.json', JSON.stringify(Backup.make(Store.real(), st.user ? st.user.email : '')), 'application/json')) Store.note('backup', () => ({ at: Date.now() })).then(() => say('Backup file saved. Put a copy on Google Drive too.'), () => say('The file is saved. Only its date could not be noted.'));
 }
 const lower = (s) => s.replace(/^(Today|Yesterday)/, (x) => x.toLowerCase());
