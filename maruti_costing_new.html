@@ -6,8 +6,10 @@
 <meta name="robots" content="noindex">
 <title>Maruti Costing (new)</title>
 <!--
-  New Costing app, trial version. A separate file from maruti_costing.html, which it does not change.
-  It reads the old app's lists live and saves only to its own lists (names starting with new_).
+  New Costing app. A separate file from maruti_costing.html, which it does not change.
+  Trial: it reads the old app's lists live and saves only to its own lists (names starting with new_).
+  After the switch: it is the main app, with all data in lists of its own (names starting with costing_). The old app's lists stay as they were.
+  Which of the two it is, the database decides: see the top of part 3.
   Version 2, 29 Dec 2026: profit = selling price without GST - cost. The GST to claim or to pay has its own field.
   Version 3, 29 Dec 2026: search and filters (type, pack size) on What-if and All packs, ingredient search on What-if.
   Version 4, 29 Dec 2026: items for a recipe are found by typing, too.
@@ -18,8 +20,9 @@
   Version 7, 31 Dec 2026: page "Loading app". Compares its SKU list with the packs. In the trial nothing is sent, in the practice copy it can be tried out.
   Version 8, 31 Dec 2026: page "Reports" (a list for distributors, a list of costs and profits) and page "Backup" (backup file, tables for Excel,
                           what is different from an earlier state, and in the practice copy bringing it back).
+  Version 9, 31 Dec 2026: the switch to this app (Settings), real saving after it, daily copies, and sending to the Loading app.
   Parts: 1 calculations, 1b changes, 1c double ingredients, 1d checks, 1e Loading app, 1f files, 1g backup, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 7a-7d packing and editors,
-         7e checks, 7f double ingredients, 7g Loading app, 7h reports, 7i backup, 8 recipe sheets, 9 frame.
+         7e checks, 7f double ingredients, 7g Loading app, 7h reports, 7i backup, 7j switch, 8 recipe sheets, 9 frame.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
@@ -234,6 +237,13 @@ textarea.inp.low{display:block;height:auto;min-height:2.25rem;padding:.4375rem .
 .ticks{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.5rem .75rem;margin-top:.625rem}
 .ticks label{display:flex;align-items:center;gap:.625rem;cursor:pointer}
 .frame{max-height:56vh;overflow:hidden auto}
+.steps{overflow:clip}
+.step{display:flex;gap:.875rem;padding:.9375rem 1.125rem 1rem;border-bottom:1px solid var(--line)}.step:last-child{border-bottom:0}
+.step p{margin-top:.25rem}.step .row{gap:.625rem;margin-top:.75rem}
+.step.now{background:var(--pri-bg)}.step.later h2,.step.later p:not(.err){color:var(--mut)}
+.dotn{flex:none;display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:50%;background:var(--bg);color:var(--mut);font-size:.9375rem;font-weight:600}
+.step.done .dotn{background:var(--ok-bg);color:var(--ok)}.step.now .dotn{background:var(--pri);color:var(--pri-ink)}
+.hid{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* The choices stand above the list when there is no room next to it */
 .split.rp{grid-template-columns:minmax(0,1fr) 24rem}
 @container (max-width:64rem){.split.rp{grid-template-columns:minmax(0,1fr)}.split.rp>.stack{order:-1;flex-flow:row wrap}.split.rp>.stack>.card{flex:1 1 19rem}}
@@ -1957,16 +1967,20 @@ const Sample = (function () {
 <script id="store">
 /* =====================================================================
    3. LOGIN AND DATA
-   Reads the old app's five lists live and never writes to them.
-   Saves only to this app's own four lists, whose names start with "new_".
+   The app works in one of two ways, and the database decides which:
 
-   The packing list is one record in new_settings, "packing": the types with their rates, and which type each pack uses.
-   What was changed in it stands in a second record, "packing_log", so that every change can be undone.
-   Four more records stand there: "doubles" (which ingredient stands for a double entry, and which pairs are not the same),
-   "checks" (limits, rules that are switched off, "It's right", and what he has seen already)
-   "loading" (own notes about the SKU list of the Loading app, see part 1e) and "backup" (when the last backup file was saved).
+   TRIAL  It reads the old app's five lists live and never writes to them. It saves only to its own four lists, whose names start with "new_".
+          new_settings holds single records: main (settings), packing (types with their rates, and which type each pack uses), packing_log (what was
+          changed, so that it can be undone), doubles (which ingredient stands for a double entry, and which pairs are not the same), checks (limits,
+          "It's right", what he has seen), loading (notes about the Loading app, see part 1e), backup (when the last file was saved).
+   MAIN   After the switch. All data stand in lists of their own, whose names start with "costing_". The lists of the old app and of the trial stay
+          as they were on that day. costing_settings holds the same records, and also overhead, copies (which daily copies there are) and state.
+          costing_changes has one record for each change, costing_copies has the daily copies as text.
 
-   The Loading app has a database of its own. Its SKU list is read when the page "Loading app" is opened, and nothing is ever written there from the trial version.
+   "state" is made at the very end of the switch. It carries a number that goes up with every save (see saveMain).
+   The lists of the main app can be read only with the database rules of the switch. With the rules of the trial, the app is the trial version again.
+
+   The Loading app has a database of its own. Its SKU list is read when the page "Loading app" is opened. Only the main app writes there.
 
    Practice copy: a copy of the data in the memory of this window. There everything can be changed, and nothing reaches the database.
    ===================================================================== */
@@ -1991,15 +2005,22 @@ const Store = (function () {
   };
   const OLD = { rms: 'rawMaterials', subs: 'subRecipes', products: 'products', packs: 'packVariants' }; // read only
   const NEW = { newSubs: 'new_subRecipes', newRecipes: 'new_recipes', packExtras: 'new_packs', settings: 'new_settings' };
-  const NEEDED = [...Object.keys(OLD), 'overhead', ...Object.keys(NEW)];
-  const PACKING = 'packing', LOG = 'packing_log', DOUBLES = 'doubles', CHECKS = 'checks', LOADS = 'loading', BACKUP = 'backup', LOG_SIZE = 300000; // the oldest entries go when the list of changes gets longer than this
+  const PACKING = 'packing', LOG = 'packing_log', DOUBLES = 'doubles', CHECKS = 'checks', LOADS = 'loading', BACKUP = 'backup', LOG_SIZE = 300000; // the oldest entries go when the list of changes of the trial gets longer than this
+  const MAIN = { rms: 'costing_ingredients', subs: 'costing_subRecipes', products: 'costing_products', packs: 'costing_packs', packExtras: 'costing_packExtras' }, OWN = 'costing_settings', CHANGES = 'costing_changes', COPIES = 'costing_copies';
+  const SINGLE = { settings: 'main', overhead: 'overhead', packing: PACKING, doubles: DOUBLES, checks: CHECKS, loading: LOADS, backup: BACKUP }; // the single records of the main app
+  const LOG_SHOWN = 100;           // so many changes are read at the login. Older ones on request
+  const NEEDED = { trial: [...Object.keys(OLD), 'overhead', ...Object.keys(NEW)], main: [...Object.keys(MAIN), 'settings', 'log'] };
   const IDLE_MS = 5 * 60 * 1000;   // logs out after 5 minutes without use, like the old app
   const SAVE_WAIT_MS = 20000;
   const BEAT_MS = 60 * 1000;       // while the page is in use, checks the line to the database once a minute
 
   let auth = null, db = null, ldb = null, stops = [], timers = [];
+  let phase = '';                  // which lists are open: '' = not known yet, 'trial' or 'main'
   const waiting = new Set();       // lists whose last answer did not come from the server
-  let state = { stage: 'start', user: null, sample: false, only: false, practice: false, live: null, data: {}, version: 0, offline: false, offlineSince: 0, seenAt: null, slow: false, problem: null, guard: null, byeReason: '', mine: 0 }; // mine = when this window last saved something itself
+  // main = this is the main app now. rules = 'trial' or 'switch': which database rules are in place. wasMain = when the switch was made, if the rules of the trial are back.
+  // copying = how far the switch is, while it is running. mine = when this window last saved something itself
+  const BLANK = { main: false, rules: null, wasMain: null, copying: '', practice: false, live: null, data: {}, problem: null, guard: null, offline: false, slow: false };
+  let state = { stage: 'start', user: null, sample: false, only: false, version: 0, offlineSince: 0, seenAt: null, byeReason: '', mine: 0, ...BLANK };
   const watchers = new Set();
   const set = (patch) => {
     if (patch.offline && !state.offline) patch = { ...patch, offlineSince: Date.now() };
@@ -2020,33 +2041,33 @@ const Store = (function () {
     auth.onAuthStateChanged((user) => {
       if (state.sample) return;
       closeLists();
-      if (user) openLists(user);
-      else set({ stage: 'login', user: null, data: {}, practice: false, live: null, problem: null, guard: null, offline: false });
+      if (user) openLists(user.email);
+      else set({ ...BLANK, stage: 'login', user: null });
     });
     ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'].forEach((e) => window.addEventListener(e, () => { lastUse = Date.now(); }, { passive: true, capture: true }));
     setInterval(() => {
       if (!state.user) return;
-      if (Date.now() - lastUse >= IDLE_MS) return logout('idle');
+      if (Date.now() - lastUse >= IDLE_MS && !copying) return logout('idle');
       const inUse = document.visibilityState === 'visible' && Date.now() - lastUse < 2 * BEAT_MS;
       if (state.stage === 'ready' && (state.offline || (inUse && Date.now() - lastBeat >= BEAT_MS))) beat();
     }, 10000);
     window.addEventListener('offline', () => state.stage === 'ready' && set({ offline: true }));
     window.addEventListener('online', () => state.stage === 'ready' && beat());
   }
-  let lastUse = Date.now(), lastBeat = Date.now(), beats = 0, beating = false, saving = 0;
+  let lastUse = Date.now(), lastBeat = Date.now(), beats = 0, beating = false, saving = 0, copying = false;
 
   /* ---------- is the line to the database alive? ----------
      When the Wi-Fi stays on but the internet behind it is gone, the Firebase library can need minutes to notice, and
      sometimes it does not start listening again by itself. So the app reads one small record straight from the server
      once a minute. After a break, and every 5 minutes, it also makes the library listen afresh. */
   const STOP = new Error('stop');
-  const within = (ms, job) => { let t; return Promise.race([job, new Promise((_, no) => { t = setTimeout(() => no(new Error('late')), ms); })]).finally(() => clearTimeout(t)); };
+  const within = (ms, job) => { let t; return Promise.race([job, new Promise((_, no) => { t = setTimeout(() => no(Object.assign(new Error('No answer from the database.'), { code: 'late' })), ms); })]).finally(() => clearTimeout(t)); };
   async function beat() {
-    if (beating || saving || state.sample || !state.user) return;
+    if (beating || saving || copying || state.sample || !state.user) return;
     beating = true; lastBeat = Date.now();
     let alive = true;
     // The read is made inside a transaction because that always goes to the server. STOP ends it, so nothing is written.
-    try { await within(8000, db.runTransaction(async (t) => { await t.get(db.collection(NEW.settings).doc('main')); throw STOP; })); }
+    try { await within(8000, db.runTransaction(async (t) => { await t.get(state.main ? db.collection(OWN).doc('state') : db.collection(NEW.settings).doc('main')); throw STOP; })); }
     catch (e) { alive = e === STOP || (e && e.code === 'permission-denied'); }
     beating = false;
     if (!state.user || state.stage !== 'ready') return;
@@ -2055,10 +2076,11 @@ const Store = (function () {
     if (state.offline && !waiting.size) set({ offline: false, seenAt: new Date() });
     else if (!state.offline) state.seenAt = new Date(); // no need to redraw for this
     if (state.guard === null) checkGuard();
+    if (state.main) afterwards();
   }
   async function listenAfresh() {
-    try { await within(8000, db.disableNetwork().then(() => db.enableNetwork())); } catch (e) { /* the next check tries again */ }
-    const t0 = Date.now(); // the lists report back within a moment
+    try { await within(8000, db.disableNetwork().then(() => new Promise((r) => setTimeout(r, 0))).then(() => db.enableNetwork())); } catch (e) { /* the next check tries again */ }
+    const t0 = Date.now(); // the lists report back within a moment. By now each of them has said that its answer comes from memory, so they stand in "waiting"
     while (waiting.size && Date.now() - t0 < 6000) await new Promise((r) => setTimeout(r, 100));
   }
 
@@ -2080,32 +2102,67 @@ const Store = (function () {
     }
   }
   function logout(reason = '') {
-    if (state.sample) return set({ stage: 'login', sample: false, practice: false, live: null, data: {}, byeReason: '' });
+    if (state.sample) return set({ ...BLANK, stage: 'login', sample: false, byeReason: '' });
     asleep = state.practice && reason === 'idle' ? { email: state.user.email, data: state.data } : null;
     set({ byeReason: reason });
     return auth.signOut();
   }
 
   /* ---------- reading ---------- */
-  function openLists(user) {
-    set({ stage: 'loading', user: { email: user.email }, data: {}, practice: false, live: null, problem: null, guard: null, slow: false, offline: false });
-    const live = { includeMetadataChanges: true };
-    for (const [key, name] of Object.entries({ ...OLD, ...NEW })) {
-      stops.push(db.collection(name).onSnapshot(live, (snap) => {
-        // Nothing new only if the answer before this one was used too. One that came from memory was not (see receive).
-        const same = key in real() && !waiting.has(key) && !snap.docChanges().length;
-        receive(key, snap.metadata.fromCache, same ? null : () => snap.docs.map((d) => ({ ...d.data(), id: d.id })));
-      }, (e) => refused(key, e)));
-    }
-    stops.push(db.collection('overhead').doc('rates').onSnapshot(live, (snap) => receive('overhead', snap.metadata.fromCache, () => (snap.exists ? snap.data() : null)), (e) => refused('overhead', e)));
+  const LIVE = { includeMetadataChanges: true }, rows = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+  function openLists(email) {
+    phase = '';
+    set({ ...BLANK, stage: 'loading', user: { email } });
     timers.push(setTimeout(() => state.stage === 'loading' && set({ slow: true }), 12000));
+    // The first question: is this the main app already? Its own lists answer it. If they may not be read, the rules of the trial are in place.
+    const first = 'settings of the main app'; // its name in "waiting"
+    stops.push(db.collection(OWN).onSnapshot(LIVE, (snap) => {
+      if (snap.metadata.fromCache) return receive(first, true);
+      const docs = rows(snap), on = docs.some((d) => d.id === 'state');
+      if (!phase) { if (on) openMain(); else openTrial('switch'); }
+      if (phase === 'trial') { receive(first, false); if (on) reopen(); return; } // the switch was made, here or in another window
+      const same = 'settings' in real() && !waiting.has(first) && !snap.docChanges().length;
+      waiting.delete(first);
+      receive('settings', false, same ? null : () => docs);
+    }, (e) => {
+      if (e.code !== 'permission-denied') return refused('settings', e);
+      if (!phase) return openTrial('trial');
+      if (phase === 'main') return reopen(); // the rules of the trial were put back
+      waiting.delete(first); set({ rules: 'trial' });
+    }));
+  }
+  const listen = (key, name) => stops.push(db.collection(name).onSnapshot(LIVE, (snap) => {
+    // Nothing new only if the answer before this one was used too. One that came from memory was not (see receive).
+    const same = key in real() && !waiting.has(key) && !snap.docChanges().length;
+    receive(key, snap.metadata.fromCache, same ? null : () => rows(snap));
+  }, (e) => (phase === 'main' && e.code === 'permission-denied' ? reopen() : refused(key, e))));
+  function openTrial(rules) {
+    phase = 'trial'; remember(false); set({ rules });
+    for (const [key, name] of Object.entries({ ...OLD, ...NEW })) listen(key, name);
+    stops.push(db.collection('overhead').doc('rates').onSnapshot(LIVE, (snap) => receive('overhead', snap.metadata.fromCache, () => (snap.exists ? snap.data() : null)), (e) => refused('overhead', e)));
+  }
+  function openMain() {
+    phase = 'main'; remember(true); set({ main: true, rules: 'switch', data: { merged: true, newSubs: [], newRecipes: [] } });
+    for (const [key, name] of Object.entries(MAIN)) listen(key, name);
+    stops.push(db.collection(CHANGES).orderBy('n', 'desc').limit(LOG_SHOWN).onSnapshot(LIVE, (snap) => receive('log', snap.metadata.fromCache, () => snap.docs.map((d) => readChange(d.data())).filter(Boolean)), (e) => (e.code === 'permission-denied' ? reopen() : refused('log', e))));
+  }
+  let opened = []; // when the lists were opened again by themselves
+  function reopen() { // the lists have changed over: start again with the right ones. An open practice copy goes on
+    if (!state.user) return;
+    const email = state.user.email, now = Date.now();
+    opened = [...opened.filter((t) => now - t < 60000), now];
+    if (opened.length > 5) return refused('main app', { code: 'permission-denied' }); // rules that allow only a part of the lists would send it round and round
+    if (state.practice) asleep = { email, data: state.data };
+    closeLists(); openLists(email);
   }
   function closeLists() {
-    stops.forEach((f) => f()); timers.forEach(clearTimeout);
-    stops = []; timers = []; waiting.clear();
+    stops.forEach((f) => f()); timers.forEach(clearTimeout); clearTimeout(inTimer);
+    stops = []; timers = []; waiting.clear(); inbox = null; inTimer = 0; phase = ''; guarding = null; asked++;
   }
   // An answer from memory instead of the server is never used as data: when the internet is down
   // it can be an empty list, and an empty list would look like "no ingredients".
+  let inbox = null, inTimer = 0;
+  const settled = () => !waiting.size && !inTimer; // every list is as new as the others
   function receive(key, fromCache, read) {
     if (fromCache) {
       waiting.add(key);
@@ -2113,86 +2170,100 @@ const Store = (function () {
       return;
     }
     waiting.delete(key);
+    const got = read ? { [key]: read() } : {};
+    if (phase !== 'main') return use(got);
+    // What one save has changed in several lists comes in several answers, right after each other. They are used together, so that a new recipe never stands beside an old rate.
+    inbox = { ...inbox, ...got };
+    if (!inTimer) inTimer = setTimeout(() => { const all = inbox; inbox = null; inTimer = 0; use(all); }, 0);
+  }
+  function use(got) {
     let patch = {}, have = real();
-    if (read) {
-      let value = read();
-      const doc = (id) => (key === 'settings' && value.find((d) => d.id === id)) || {};
-      if (['rms', 'subs', 'products', 'newSubs'].includes(key)) value = value.map((d) => ({ ...d, name: d.name ? String(d.name) : 'No name' }));
-      have = key === 'settings' ? { ...have, settings: doc('main'), packing: { items: {}, links: {}, ...doc(PACKING) }, doubles: { links: {}, apart: {}, ...doc(DOUBLES) }, checks: doc(CHECKS), loading: { sent: {}, skip: {}, leave: {}, ...doc(LOADS) }, backup: doc(BACKUP), log: readLog(doc(LOG)), logRev: doc(LOG).rev || 0 } : { ...have, [key]: value };
+    const first = state.stage === 'loading';
+    if (Object.keys(got).length) {
+      for (const [key, v] of Object.entries(got)) {
+        if (key === 'settings' && phase === 'trial') lookForSwitch(v);
+        if (key === 'settings') have = { ...have, ...(phase === 'main' ? mainRecords(v) : trialRecords(v)) };
+        else have = key === 'log' ? withLog(have, v) : { ...have, [key]: named(key, v) };
+      }
       patch = withReal(have);
     }
     if (!waiting.size) { patch.offline = false; patch.seenAt = new Date(); }
-    const first = state.stage === 'loading' && NEEDED.every((k) => k in have);
-    if (first) {
-      patch.stage = 'ready'; patch.seenAt = new Date();
+    const ready = first && NEEDED[phase].every((k) => k in have);
+    if (ready) {
+      patch.stage = 'ready'; patch.seenAt = new Date(); patch.slow = false;
       if (asleep && asleep.email === state.user.email) patch = { ...patch, practice: true, live: have, data: asleep.data }; // the practice copy goes on where it was
       asleep = null;
     }
     set(patch);
-    if (first) checkGuard();
+    if (ready) { checkGuard(); afterwards(); }
   }
+  const named = (key, v) => (['rms', 'subs', 'products', 'newSubs'].includes(key) ? v.map((d) => ({ ...d, name: d.name ? String(d.name) : 'No name' })) : v);
+  function trialRecords(docs) {
+    const doc = (id) => docs.find((d) => d.id === id) || {};
+    return { settings: doc('main'), packing: { items: {}, links: {}, ...doc(PACKING) }, doubles: { links: {}, apart: {}, ...doc(DOUBLES) }, checks: doc(CHECKS), loading: { sent: {}, skip: {}, leave: {}, ...doc(LOADS) }, backup: doc(BACKUP), log: readLog(doc(LOG)), logRev: doc(LOG).rev || 0 };
+  }
+  function lookForSwitch(docs) {
+    const at = (docs.find((d) => d.id === 'switch') || {}).at || null;
+    // The switch was made in another window while this one had no right yet to see the new lists: ask again.
+    if (at && state.stage === 'ready' && at !== state.wasMain) setTimeout(() => phase === 'trial' && reopen(), 0);
+    state.wasMain = at;
+  }
+  function mainRecords(docs) {
+    const doc = (id) => { const { id: _, ...d } = docs.find((x) => x.id === id) || {}; return d; };
+    return { settings: doc('main'), overhead: docs.some((d) => d.id === 'overhead') ? doc('overhead') : null, packing: { items: {}, links: {}, ...doc(PACKING) }, doubles: { links: {}, apart: {}, ...doc(DOUBLES) }, checks: doc(CHECKS), loading: { sent: {}, skip: {}, leave: {}, ...doc(LOADS) }, backup: doc(BACKUP), copies: { days: {}, ...doc('copies') }, state: doc('state') };
+  }
+  // The newest changes come by themselves, older ones on request. What was read once stays in the list.
+  const withLog = (d, more) => { const ids = new Set(more.map((e) => e.id)); return { ...d, log: [...(d.log || []).filter((e) => !ids.has(e.id)), ...more].sort((a, b) => a.n - b.n) }; };
+  const readChange = (d) => { try { return { ...JSON.parse(d.body), n: d.n }; } catch (e) { return null; } };
   function refused(key, e) {
     closeLists();
     set({ stage: 'refused', problem: { key, code: (e && e.code) || 'unknown' } });
   }
+  // Whether this computer has seen the main app. Only for the words on the login page, and for the sample data.
+  const remember = (main) => { try { if (main) localStorage.setItem('costing-new-main', '1'); else localStorage.removeItem('costing-new-main'); } catch (e) { /* then the login page says "New version" */ } };
+  const seenMain = () => { try { return localStorage.getItem('costing-new-main') === '1'; } catch (e) { return false; } };
   // Proves that this login cannot change the old app's data. It tries to edit an ingredient that does not exist,
   // so nothing can change whatever the answer is: "permission-denied" = locked, "not-found" = the lock is missing.
-  async function checkGuard() {
+  let guarding = null, asked = 0; // one at a time
+  const checkGuard = () => (state.sample ? Promise.resolve() : guarding || (guarding = askGuard(++asked)));
+  async function askGuard(n) {
     let guard = null;
-    try { await db.collection(OLD.rms).doc('new-app-check').update({ check: true }); guard = 'open'; }
+    try { await within(20000, db.collection(OLD.rms).doc('new-app-check').update({ check: true })); guard = 'open'; }
     catch (e) { guard = e.code === 'permission-denied' ? 'locked' : e.code === 'not-found' ? 'open' : null; }
+    if (n !== asked) return; // this answer is about an earlier login
+    guarding = null;
     if (state.user) set({ guard });
   }
 
-  /* ---------- saving: everything goes through commit(), all of it or nothing ----------
-     Each step: { list, id, data, rev }     refused if the record changed since it was opened
-                { list, id, data, expect }  refused if one of these fields changed since it was opened
-                { list, id, patch(now) }    small change worked out from the latest record
-                { list, id, rev, remove: true }                                              */
+  /* ---------- saving ---------- */
   const plain = (v) => (v === undefined || v === '' ? null : v);
   const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
-  const fail = (code, text) => Object.assign(new Error(text), { code });
-  function plan(step, now) { // now = the record as it is in the database, or null
-    if (step.rev !== undefined && ((now && now.rev) || 0) !== (step.rev || 0)) throw fail('changed', 'This was changed somewhere else after you opened it, so nothing was saved. Press Discard to see the latest.');
-    if (step.expect) for (const k of Object.keys(step.expect)) if (!same((now || {})[k], step.expect[k])) throw fail('changed', 'This was changed somewhere else after you opened it, so nothing was saved. Press Discard to see the latest.');
-    if (step.remove) return null;
-    return { ...(step.patch ? step.patch(now || {}) : step.data), rev: ((now && now.rev) || 0) + 1 };
-  }
-  async function commit(steps, note) {
-    if (state.practice) return changeHere({ what: 'Changed', kind: 'other', lines: [], ...note, moves: movesOf(steps) });
-    for (const s of steps) if (!NEW[s.list]) throw fail('blocked', 'This app does not write to that list.');
-    for (const s of steps) if (s.data && s.data.bom) { const text = Changes.badRecipe(s.list, null, s.data); if (text) throw fail('recipe', text + ' Nothing was saved.'); }
-    if (state.sample) return commitSample(steps);
-    if (navigator.onLine === false) throw fail('offline', 'No internet. Nothing was saved.');
-    const by = state.user ? state.user.email : '';
-    const refs = steps.map((s) => db.collection(NEW[s.list]).doc(s.id));
+  const clean = (x) => JSON.parse(JSON.stringify(x));
+  const fail = (code, text, more) => Object.assign(new Error(text), { code, ...more });
+  const OURS = ['changed', 'late', 'offline', 'used', 'recipe', 'newer', 'empty', 'switched', 'big']; // messages of this app, shown as they are
+  // Runs a save in one step, all of it or nothing, with everything that can go wrong on the way: no answer, an answer that got lost, no internet, refused.
+  // body(t, saveId, again) reads and writes. again = an earlier try may have gone through, only its answer got lost. shown() waits until the lists on the screen have it.
+  const online = () => { if (navigator.onLine === false) throw fail('offline', 'No internet. Nothing was saved.'); };
+  async function inOneStep(body, { quiet, shown, on = db, denied } = {}) {
+    online();
     const saveId = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    let want = [], gone = false, sent = false;
-    const job = db.runTransaction(async (t) => {
+    let gone = false, sent = false, timer;
+    const job = on.runTransaction(async (t) => {
       if (gone) throw STOP; // he has already been told to look, so a late second try must not save it
-      const snaps = await Promise.all(refs.map((r) => t.get(r)));
-      // The library tries again when an answer is lost. If the first try did go through, this finds it and stops there.
-      if (sent && (snaps.some((s) => s.exists && s.data().saveId === saveId) || (steps.every((s) => s.remove) && snaps.every((s) => !s.exists)))) return;
-      const todo = steps.map((s, i) => plan(s, snaps[i].exists ? snaps[i].data() : null));
-      want = todo.map((d, i) => ({ list: steps[i].list, id: steps[i].id, rev: d ? d.rev : null }));
-      todo.forEach((d, i) => {
-        if (!d) return t.delete(refs[i]);
-        const rec = { ...d, saveId, updatedBy: by, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
-        if (snaps[i].exists) t.update(refs[i], rec); else t.set(refs[i], rec);
-      });
+      const r = await body(t, saveId, sent);
       sent = true;
+      return r;
     });
-    let timer;
     const late = new Promise((_, no) => { timer = setTimeout(() => no(fail('late', 'No answer from the database yet. Check the internet, then look at the list before you save again.')), SAVE_WAIT_MS); });
-    const mine = () => { if (!(note || {}).quiet) state.mine = Date.now(); };
+    const mine = () => { if (!quiet) state.mine = Date.now(); };
     saving++; mine();
-    try { await Promise.race([job, late]); await arrived(want); mine(); }
+    try { const r = await Promise.race([job, late]); if (shown) await shown(r); mine(); return r; }
     catch (e) {
       job.catch(() => {});
       gone = true;
       if (e.code === 'late') set({ offline: true });
-      if (['changed', 'late', 'offline', 'used'].includes(e.code)) throw e;
-      if (e.code === 'permission-denied') throw fail(e.code, 'The database did not allow this, so nothing was saved. Check that you used the new app\'s login and that the new rules are in place.');
+      if (OURS.includes(e.code)) throw e;
+      if (e.code === 'permission-denied') throw fail(e.code, denied || 'The database did not allow this, so nothing was saved. Check that you used the new app\'s login and that the new rules are in place.');
       if (['unavailable', 'deadline-exceeded', 'cancelled'].includes(e.code)) { set({ offline: true }); throw fail(e.code, sent ? 'The answer from the database got lost, so it may or may not be saved. When the internet is back, look at the list before you save again.' : 'The database could not be reached. Nothing was saved. Try again when the internet is back.'); }
       if (['failed-precondition', 'aborted'].includes(e.code)) throw fail(e.code, 'Someone else was saving at the same moment, so nothing was saved. Try again.');
       throw fail(e.code || 'unknown', 'Nothing was saved. ' + (e.message || ''));
@@ -2200,15 +2271,46 @@ const Store = (function () {
   }
   // After a save, waits until the live lists show it, so the screen never jumps back to old figures.
   // If they do not show it within 3 seconds, the library has stopped listening: start it again.
-  async function arrived(want) {
-    const there = () => want.every((w) => {
+  async function arrived(there) {
+    const wait = async (ms) => { const t0 = Date.now(); while (!there() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); return there(); };
+    if (await wait(3000)) return true;
+    await listenAfresh();
+    return wait(4000);
+  }
+
+  /* ---------- saving during the trial: everything goes through commit() ----------
+     Each step: { list, id, data, rev }     refused if the record changed since it was opened
+                { list, id, data, expect }  refused if one of these fields changed since it was opened
+                { list, id, patch(now) }    small change worked out from the latest record
+                { list, id, rev, remove: true }                                              */
+  function plan(step, now) { // now = the record as it is in the database, or null
+    if (step.rev !== undefined && ((now && now.rev) || 0) !== (step.rev || 0)) throw fail('changed', 'This was changed somewhere else after you opened it, so nothing was saved. Press Discard to see the latest.');
+    if (step.expect) for (const k of Object.keys(step.expect)) if (!same((now || {})[k], step.expect[k])) throw fail('changed', 'This was changed somewhere else after you opened it, so nothing was saved. Press Discard to see the latest.');
+    if (step.remove) return null;
+    return { ...(step.patch ? step.patch(now || {}) : step.data), rev: ((now && now.rev) || 0) + 1 };
+  }
+  async function commit(steps, note) {
+    if (state.practice || state.main) return change({ what: 'Changed', kind: 'other', lines: [], ...note, moves: movesOf(steps) });
+    for (const s of steps) if (!NEW[s.list]) throw fail('blocked', 'This app does not write to that list.');
+    for (const s of steps) if (s.data && s.data.bom) { const text = Changes.badRecipe(s.list, null, s.data); if (text) throw fail('recipe', text + ' Nothing was saved.'); }
+    if (state.sample) return commitSample(steps);
+    const by = state.user ? state.user.email : '', refs = steps.map((s) => db.collection(NEW[s.list]).doc(s.id)), known = state.wasMain;
+    return inOneStep(async (t, saveId, again) => {
+      const [mark, ...snaps] = await Promise.all([db.collection(NEW.settings).doc('switch'), ...refs].map((r) => t.get(r)));
+      // The library tries again when an answer is lost. If the first try did go through, this finds it and stops there.
+      if (again && (snaps.some((s) => s.exists && s.data().saveId === saveId) || (steps.every((s) => s.remove) && snaps.every((s) => !s.exists)))) return null;
+      if (mark.exists && mark.data().at !== known) throw fail('switched', 'In the meantime the switch was made in another window, so nothing was saved here. Reload the page.');
+      const todo = steps.map((s, i) => plan(s, snaps[i].exists ? snaps[i].data() : null));
+      todo.forEach((d, i) => {
+        if (!d) return t.delete(refs[i]);
+        const rec = { ...d, saveId, updatedBy: by, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+        if (snaps[i].exists) t.update(refs[i], rec); else t.set(refs[i], rec);
+      });
+      return todo.map((d, i) => ({ list: steps[i].list, id: steps[i].id, rev: d ? d.rev : null }));
+    }, { quiet: (note || {}).quiet, shown: (want) => want && arrived(() => want.every((w) => {
       const d = real(), rec = w.list === 'settings' ? { main: d.settings, [PACKING]: d.packing, [DOUBLES]: d.doubles, [CHECKS]: d.checks, [LOADS]: d.loading, [BACKUP]: d.backup, [LOG]: { rev: d.logRev } }[w.id] : (d[w.list] || []).find((x) => x.id === w.id);
       return w.rev === null ? !rec : !!rec && (rec.rev || 0) >= w.rev;
-    });
-    const wait = async (ms) => { const t0 = Date.now(); while (!there() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 50)); return there(); };
-    if (await wait(3000)) return;
-    await listenAfresh();
-    await wait(4000);
+    })) });
   }
   function commitSample(steps) {
     const data = { ...state.data };
@@ -2221,28 +2323,77 @@ const Store = (function () {
     set({ data, version: state.version + 1 });
   }
   const random = (first, n) => first + Array.from({ length: n }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join('');
-  const newId = (list) => (state.sample || state.practice || !NEW[list] ? random('x', 12) : db.collection(NEW[list]).doc().id);
+  const newId = (list) => (state.sample || state.practice || state.main || !NEW[list] ? random('x', 12) : db.collection(NEW[list]).doc().id);
   const newType = () => random('m', 7); // the id of a packing type. Short, because it stands in the record once for every pack
 
+  /* ---------- saving in the main app ----------
+     work(data) makes the new data from the newest ones, or throws the reason why that is not possible. Only the records that differ are written, all in one step.
+     "state" carries a number that goes up with every save. If it is another one in the database than here, somebody else has just saved: then the app waits
+     for those changes and works it out once more. So nothing is ever worked out from old data, and no change of another window gets lost.
+     After a break of the line the lists come back one after the other. Until all of them are there, nothing is worked out. */
+  async function saveMain(work, entry, quiet) {
+    const e = entry && stamp(entry), body = e ? JSON.stringify(e) : '';
+    if (body.length > 300000 && new TextEncoder().encode(body).length > 900000) throw fail('big', 'This is too much for one step. Do it in two parts.');
+    for (let turn = 0; turn < 8; turn++) {
+      online();
+      if (!settled() && !(await arrived(settled))) { set({ offline: true }); throw fail('offline', 'The newest data has not arrived from the database yet, so nothing was saved. Check the internet and try again.'); }
+      const now = real(), base = (now.state || {}).rev || 0, docs = differing(now, work(now)), n = ((now.state || {}).changes || 0) + (e ? 1 : 0);
+      if (!docs.length && !e) return;
+      try {
+        await inOneStep(async (t, saveId, again) => {
+          const ref = db.collection(OWN).doc('state'), snap = await t.get(ref), s = snap.data() || {};
+          if (again && (s.saveId === saveId || (e && (await t.get(db.collection(CHANGES).doc(e.id))).exists))) return; // saved by the first try, also if another window has saved since
+          if (!snap.exists || (s.rev || 0) !== base) throw fail('newer', 'Someone else is saving at the same moment, so nothing was saved. Try again.', { rev: s.rev || 0 });
+          for (const d of docs) if (d.fields) t.set(d.ref, d.fields, { mergeFields: Object.keys(d.fields) }); else t.set(d.ref, d.rec);
+          if (e) t.set(db.collection(CHANGES).doc(e.id), { n, at: e.at, by: state.user.email, kind: e.kind || '', what: e.what || '', body });
+          t.update(ref, { rev: base + 1, changes: n, saveId, by: state.user.email, at: Date.now() });
+        }, { quiet, shown: () => arrived(() => ((real().state || {}).rev || 0) > base) });
+        return;
+      } catch (x) {
+        if (x.code !== 'newer' || turn === 7) throw x;
+        if (!(await arrived(() => ((real().state || {}).rev || 0) >= x.rev))) throw fail('late', 'The newest data did not arrive from the database, so nothing was saved. Check the internet and try again.');
+      }
+    }
+  }
+  // The records that differ between two sets of data. What was not touched is the same object in both.
+  function differing(a, b) {
+    const out = [], fields = (was, rec) => { const f = {}; for (const k of new Set([...Object.keys(was), ...Object.keys(rec)])) if (k !== 'id' && was[k] !== rec[k] && !same(was[k], rec[k])) f[k] = rec[k] === undefined ? null : clean(rec[k]); return f; };
+    for (const [l, name] of Object.entries(MAIN)) {
+      if (a[l] === b[l]) continue;
+      const was = new Map(a[l].map((r) => [r.id, r]));
+      for (const r of b[l]) { const old = was.get(r.id), ref = db.collection(name).doc(r.id); if (!old) { const { id, ...rec } = r; out.push({ ref, rec: clean(rec) }); } else if (old !== r) { const f = fields(old, r); if (Object.keys(f).length) out.push({ ref, fields: f }); } }
+    }
+    for (const [k, id] of Object.entries(SINGLE)) if (a[k] !== b[k]) { const f = fields(a[k] || {}, b[k] || {}); if (Object.keys(f).length) out.push({ ref: db.collection(OWN).doc(id), fields: f }); }
+    return out;
+  }
+  // Older changes than the ones that were read at the login.
+  async function moreChanges() {
+    const log = real().log || [], first = log.length ? log[0].n : 0;
+    if (!state.main || state.sample || first <= 1) return;
+    const snap = await within(15000, db.collection(CHANGES).orderBy('n', 'desc').startAfter(first).limit(LOG_SHOWN).get({ source: 'server' }));
+    set(withReal(withLog(real(), snap.docs.map((d) => readChange(d.data())).filter(Boolean))));
+  }
+
   /* ---------- changes that can be undone: { what, kind, lines, moves } (see part 1b) ----------
-     In the practice copy and with the sample data they stay in memory. With the real data only the packing list and the merged ingredients can be changed this way. */
+     In the practice copy and with the sample data they stay in memory. During the trial only the packing list and the merged ingredients can be changed this way. */
   const readLog = (d) => { try { const l = JSON.parse(d.entries || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
   function writeLog(l) { // the newest entries that fit in
     let size = 0; const out = [];
     for (const e of [...l].reverse()) { size += JSON.stringify(e).length + 1; if (size > LOG_SIZE && out.length) break; out.unshift(e); }
     return JSON.stringify(out);
   }
-  const stamp = (e) => JSON.parse(JSON.stringify({ id: random('c', 9), at: Date.now(), ...e }));
+  const stamp = (e) => clean({ id: random('c', 9), at: Date.now(), ...e });
   function changeHere(entry) {
     if (!entry.moves.length) return;
-    const data = Changes.make(state.data, entry.moves);
-    set({ data: { ...data, log: [...(data.log || []), stamp(entry)] }, version: state.version + 1 });
+    const data = Changes.make(state.data, entry.moves), log = data.log || [], n = state.main && !state.practice ? ((log[log.length - 1] || {}).n || 0) + 1 : undefined;
+    set({ data: { ...data, ...(n ? { state: { ...data.state, rev: (data.state.rev || 0) + 1, changes: n } } : {}), log: [...log, { ...stamp(entry), ...(n ? { n } : {}) }] }, version: state.version + 1 });
   }
   async function change(entry) {
     const own = { mats: PACKING, links: PACKING, doubles: DOUBLES };
-    if (!state.practice && !entry.moves.every((m) => own[m.list])) throw fail('blocked', 'This can be changed only in the practice copy for now.');
+    if (!state.practice && !state.main && !entry.moves.every((m) => own[m.list])) throw fail('blocked', 'This can be changed only in the practice copy for now.');
     if (state.practice || state.sample) return changeHere(entry);
-    const e = stamp(entry), on = (id) => entry.moves.filter((m) => own[m.list] === id), clean = (x) => JSON.parse(JSON.stringify(x));
+    if (state.main) return entry.moves.some((m) => m.list === 'skus') ? send(entry) : entry.moves.length ? saveMain((d) => Changes.make(d, entry.moves), entry) : undefined;
+    const e = stamp(entry), on = (id) => entry.moves.filter((m) => own[m.list] === id);
     return commit([
       ...(on(PACKING).length ? [{ list: 'settings', id: PACKING, patch: (now) => { const { items, links } = Changes.make({ ...state.data, packing: { items: now.items || {}, links: now.links || {} } }, on(PACKING)).packing; return clean({ items, links }); } }] : []),
       ...(on(DOUBLES).length ? [{ list: 'settings', id: DOUBLES, patch: (now) => clean({ links: Changes.make({ ...state.data, doubles: { apart: {}, ...now, links: now.links || {} } }, on(DOUBLES)).doubles.links }) }] : []),
@@ -2252,30 +2403,30 @@ const Store = (function () {
   // Small notes that change no figure: the limits of the checks, "It's right", "Not the same", "Not in Costing". They do not stand under Changes.
   async function note(id, patch) { // id = 'checks', 'doubles', 'loading' or 'backup', patch(now) returns the fields to replace
     if (![CHECKS, DOUBLES, LOADS, BACKUP].includes(id)) throw fail('blocked', 'This app does not write there.');
-    if (!state.practice && !state.sample) return commit([{ list: 'settings', id, patch: (now) => JSON.parse(JSON.stringify(patch(now))) }], { quiet: true });
-    const now = state.data[id] || {};
-    set({ data: { ...state.data, [id]: { ...now, ...patch(now) } }, version: state.version + 1 });
+    const put = (d) => ({ ...d, [id]: { ...(d[id] || {}), ...patch(d[id] || {}) } });
+    if (state.practice || state.sample) return set({ data: put(state.data), version: state.version + 1 });
+    return state.main ? saveMain(put, null, true) : commit([{ list: 'settings', id, patch: (now) => clean(patch(now)) }], { quiet: true });
   }
-  // A save of the usual kind, written as moves. Only for the practice copy.
+  // A save of the usual kind, written as moves. For the practice copy and the main app.
   function movesOf(steps) {
     return steps.map((s) => {
-      if (!['settings', 'packExtras'].includes(s.list)) throw fail('blocked', 'This cannot be saved in the practice copy.');
+      if (!['settings', 'packExtras'].includes(s.list)) throw fail('blocked', 'This cannot be saved here.');
       const now = Changes.find(state.data, s.list, s.id), { rev, ...next } = plan({ ...s, rev: undefined, expect: undefined }, now);
       return now || s.list === 'settings' ? Changes.diff(s.list, s.id, '', now || {}, next) : { list: s.list, id: s.id, add: { ...next, id: s.id } };
     }).filter(Boolean);
   }
 
-  /* ---------- the SKU list of the Loading app: read once, always straight from the server ---------- */
+  /* ---------- the Loading app ---------- */
+  const loadingDb = () => { if (!ldb) ldb = firebase.initializeApp(LOADING, 'costing-new-loading').firestore(); return ldb; };
+  // Its SKU list is always read straight from the server.
   async function readLoading() {
     let skus;
     if (state.sample) skus = real().skus || Sample.skus();
     else {
       if (navigator.onLine === false) throw fail('offline', 'No internet, so the list of the Loading app could not be read.');
       let snap;
-      try {
-        if (!ldb) ldb = firebase.initializeApp(LOADING, 'costing-new-loading').firestore();
-        snap = await within(15000, ldb.collection('config').doc('skus').get({ source: 'server' }));
-      } catch (e) { throw fail(e.code || 'late', e.code === 'permission-denied' ? 'The Loading app did not let this app read its list.' : 'The list of the Loading app could not be read. Check the internet and press \u201cRead again\u201d.'); }
+      try { snap = await within(15000, loadingDb().collection('config').doc('skus').get({ source: 'server' })); }
+      catch (e) { throw fail(e.code || 'late', e.code === 'permission-denied' ? 'The Loading app did not let this app read its list.' : 'The list of the Loading app could not be read. Check the internet and press \u201cRead again\u201d.'); }
       if (!snap.exists || !Array.isArray(snap.data().list)) throw fail('empty', 'There is no SKU list in the Loading app.');
       skus = snap.data().list.filter((s) => s && typeof s === 'object' && s.id !== undefined && s.id !== null).map((s) => ({ ...s, name: String(s.name || 'No name') }));
     }
@@ -2288,21 +2439,168 @@ const Store = (function () {
     data.skus = data.skus.filter((s) => s.name); // an SKU that is no longer in Loading does not come back
     set({ live: { ...state.live, ...got }, data, version: state.version + 1 });
   }
+  // Sends for real: first into the SKU list of the Loading app, on its newest state and in one step. Then the change and the notes are saved here.
+  async function send(entry) {
+    const there = entry.moves.filter((m) => m.list === 'skus'), here = entry.moves.filter((m) => m.list !== 'skus');
+    Changes.make(real(), here); // if that is not possible, nothing is sent
+    await inOneStep(async (t, saveId, again) => {
+      const ref = loadingDb().collection('config').doc('skus'), snap = await t.get(ref), all = snap.exists && snap.data().list;
+      if (!Array.isArray(all)) throw fail('empty', 'There is no SKU list in the Loading app, so nothing was sent.');
+      const done = (m) => { const s = all.find((x) => x && x.id === m.id); return !!s && (!!m.add || Object.keys(m.to || {}).every((k) => Changes.same(Changes.get(s, k), m.to[k]))); };
+      if (again && there.every(done)) return; // the first try went through, only its answer got lost
+      const next = Changes.apply({ skus: all }, there.map(({ push, pull, ...m }) => ({ ...clean(m), ...(push ? { push: clean(push) } : {}), ...(pull ? { pull: clean(pull) } : {}) })), true).skus;
+      t.update(ref, { list: next });
+    }, { on: loadingDb(), denied: 'The Loading app did not let this app write into its list, so nothing was sent.' });
+    let noted = true;
+    try { await saveMain((d) => Changes.make(d, here), entry); } catch (e) { noted = false; later({ ...entry, at: Date.now() }); }
+    await readLoading().catch(() => {}); // what really stands there now
+    if (!noted) throw fail('noted', 'It was sent to Loading. Only the note about it here could not be saved yet. The app tries that again by itself.');
+  }
+  // What was sent but could not be noted here is kept on this computer, and noted as soon as that is possible.
+  const LATER = 'costing-new-later', laterList = () => { try { return JSON.parse(localStorage.getItem(LATER)) || []; } catch (e) { return []; } };
+  const later = (entry) => { try { localStorage.setItem(LATER, JSON.stringify([...laterList(), entry])); } catch (e) { /* private window: only the note is lost, what was sent stands in Loading */ } };
+  async function noteLater() {
+    const [first, ...rest] = laterList();
+    if (!first) return;
+    await saveMain((d) => Changes.apply(d, first.moves.filter((m) => m.list !== 'skus')), first, true);
+    try { localStorage.setItem(LATER, JSON.stringify(rest)); } catch (e) { return; }
+    return noteLater();
+  }
+
+  /* ---------- daily copies ----------
+     At the first login of a day the app saves a copy of everything, if something has changed since the last one. It stands as text in costing_copies, in pieces,
+     because one record can hold only about 1 MB. There is one place for each day of the month, so a copy is replaced after a month. */
+  const PIECE = 300000;            // characters. In Hindi each one takes 3 bytes
+  const indiaDay = (at = Date.now()) => new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  function pieces(text) { const out = []; for (let at = 0; at < text.length;) { let end = Math.min(at + PIECE, text.length); if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--; out.push(text.slice(at, end)); at = end; } return out; }
+  let busyAfter = false;
+  async function afterwards() { // small jobs after the login and after a break
+    if (busyAfter || !state.main || state.sample || state.stage !== 'ready') return;
+    busyAfter = true;
+    try { await noteLater(); await dailyCopy(); } catch (e) { /* the next check of the line tries again */ }
+    busyAfter = false;
+  }
+  async function dailyCopy() {
+    if (!settled()) return;
+    const now = real(), day = indiaDay(), slot = day.slice(8), last = Object.values(now.copies.days).sort((a, b) => b.at - a.at)[0];
+    if (last && (last.day === day || last.rev === now.state.rev)) return;
+    const text = JSON.stringify(Backup.make({ ...now, log: [] }, state.user.email)), parts = pieces(text); // the list of changes has a place of its own, where nothing gets lost
+    await inOneStep(async (t) => {
+      const ref = db.collection(OWN).doc('copies'), snap = await t.get(ref), days = (snap.data() || {}).days || {};
+      if ((days[slot] || {}).day === day) return; // another window was faster
+      parts.forEach((p, i) => t.set(db.collection(COPIES).doc(slot + '-' + i), { day, part: i, parts: parts.length, text: p }));
+      t.set(ref, { days: { ...days, [slot]: { day, at: Date.now(), rev: now.state.rev, changes: now.state.changes || 0, parts: parts.length, size: text.length } } });
+    }, { quiet: true });
+  }
+  async function readCopy(slot) { // the text of a daily copy
+    const d = (real().copies || { days: {} }).days[slot];
+    if (!d) throw fail('empty', 'This copy is no longer there.');
+    if (state.sample) return d.text;
+    if (navigator.onLine === false) throw fail('offline', 'No internet, so the copy could not be read.');
+    let snaps;
+    try { snaps = await within(20000, Promise.all(Array.from({ length: d.parts }, (_, i) => db.collection(COPIES).doc(slot + '-' + i).get({ source: 'server' })))); }
+    catch (e) { throw fail(e.code || 'late', 'The copy could not be read. Check the internet and try again.'); }
+    if (snaps.some((s) => !s.exists || s.data().day !== d.day)) throw fail('empty', 'This copy is no longer complete.');
+    return snaps.map((s) => s.data().text).join('');
+  }
+
+  /* ---------- the switch ----------
+     Copies the merged data into the lists of the main app, reads everything back from the server, and compares it record by record and pack by pack.
+     At the end it reads the originals once more, straight from the server, in case this window had missed a change.
+     Only then "state" is made, which turns every window into the main app. If anything fails before that, the trial goes on as it was.
+     Each step first makes sure that there is no "state" yet. So a late copy can never write over the data of the main app. */
+  async function askRules() { // are the database rules of the switch in place?
+    if (state.sample || state.main) return true;
+    try { await within(15000, db.collection(OWN).doc('state').get({ source: 'server' })); }
+    catch (e) { if (e.code === 'permission-denied') { set({ rules: 'trial' }); return false; } throw fail(e.code || 'late', 'No answer from the database. Check the internet and try again.'); }
+    if (state.rules !== 'switch') { // read everything again: from now on this window sees when the switch is made
+      reopen();
+      const t0 = Date.now(); while (state.stage !== 'ready' && Date.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 50));
+      if (state.stage !== 'ready') throw fail('late', 'The data did not come back from the database. Check the internet and try again.');
+    }
+    if (!state.main) await checkGuard();
+    return true;
+  }
+  const fit = (v) => (Array.isArray(v) ? v.map((x) => (x === undefined ? null : fit(x))) : !v || typeof v !== 'object' || typeof v.toDate === 'function' ? v : Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => [k, fit(x)]))); // the database takes no "undefined"
+  const flat = (v) => (Array.isArray(v) ? '[' + v.map(flat).join() + ']' : !v || typeof v !== 'object' ? JSON.stringify(v === undefined ? null : v) : typeof v.toDate === 'function' ? v.toDate().toISOString() : '{' + Object.keys(v).sort().map((k) => k + ':' + flat(v[k])).join() + '}'); // the same text for the same content, whatever the order of the fields
+  function mainDocs(d) { // all records of the main app: [list, id, record]
+    const bare = ({ id, rev, saveId, updatedBy, updatedAt, ...r }) => fit(r), out = [];
+    for (const [l, name] of Object.entries(MAIN)) for (const r of d[l] || []) out.push([name, r.id, bare(r)]);
+    for (const [k, id] of Object.entries(SINGLE)) if (d[k]) out.push([OWN, id, bare(d[k])]);
+    return out;
+  }
+  const first = (d) => ({ what: 'Switched to this app', kind: 'other', lines: [d.packs.filter((v) => !v.removed).length + ' packs, ' + d.rms.filter((r) => !r.removed).length + ' ingredients, ' + d.subs.filter((s) => !s.removed).length + ' sub-recipes, ' + d.products.filter((p) => !p.removed).length + ' products'], moves: [] });
+  const proof = (a, b, text) => { const x = Changes.compare(a, b); if (x.off.length || Costing.create(b).packs.length !== x.all) throw fail('costs', text); };
+  function sampleAsMain(data) {
+    const next = Changes.merge(data), at = Date.now(); proof(data, next, 'The costs would not stay the same.');
+    return { main: true, data: { ...next, state: { rev: 1, changes: 1, since: at }, copies: { days: { [indiaDay().slice(8)]: { day: indiaDay(), at, rev: 1, changes: 1, text: JSON.stringify(Backup.make(next, '')) } } }, log: [{ ...stamp(first(next)), n: 1 }] } };
+  }
+  async function switchOver() {
+    if (copying) throw fail('busy', 'The switch is already running. Wait a moment.');
+    if (state.main || state.practice || state.stage !== 'ready') throw fail('blocked', 'The switch is not possible here.');
+    if (state.sample) return set({ ...sampleAsMain(state.data), version: state.version + 1 });
+    copying = true; // from here on the app does not log out by itself
+    const tell = (text) => set({ copying: text });
+    // Every step: no "state" yet? Then write.
+    const guarded = (body) => inOneStep(async (t, saveId, again) => { const s = await t.get(db.collection(OWN).doc('state')); if (s.exists) { if (again && s.data().saveId === saveId) return; throw fail('switched', 'The switch was already made in another window. Reload the page.'); } await body(t, saveId); });
+    // The limit makes it a question of its own. Without it, the library answers from the list that this window is listening to, and that one can be a moment behind.
+    const readAll = async (lists) => { const out = {}; await Promise.all(Object.entries(lists).map(async ([l, name]) => { out[l] = rows(await within(30000, db.collection(name).limit(100000).get({ source: 'server' }))); })); return out; };
+    const readBack = () => readAll({ ...MAIN, single: OWN });
+    const originals = async () => { const d = await readAll({ ...OLD, ...NEW, overhead: 'overhead' }), { id, ...rates } = d.overhead.find((r) => r.id === 'rates') || {}; for (const k of Object.keys(d)) d[k] = named(k, d[k]); return { ...d, overhead: id ? rates : null, ...trialRecords(d.settings) }; };
+    const isMain = async () => { const t0 = Date.now(); while (!(state.main && state.stage === 'ready') && Date.now() - t0 < 20000) await new Promise((r) => setTimeout(r, 100)); return state.main; };
+    const texts = (docs) => new Map(docs.map(([l, id, r]) => [l + '/' + id, flat(r)]));
+    try {
+      tell('Starting');
+      if (!(await askRules())) throw fail('rules', 'The new database rules are not in place yet.');
+      if (state.main) return; // it was switched already
+      if (state.guard !== 'locked') throw fail('rules', state.guard === 'open' ? 'This is the login of the old app. Log in with the login of the new app.' : 'It is not clear yet whether the old app\u2019s lists are locked. Press Check once more.');
+      for (let turn = 0; turn < 3; turn++) {
+        if (!settled() && !(await arrived(settled))) throw fail('late', '');
+        const from = real(), next = Changes.merge(from), docs = mainDocs(next), want = texts(docs);
+        proof(from, next, 'The costs would not stay the same, so nothing was switched. Please tell Claude.');
+        for (let i = 0; i < docs.length; i += 200) { tell('Copying, ' + Math.round((i / docs.length) * 100) + '%'); await guarded((t) => docs.slice(i, i + 200).forEach(([l, id, r]) => t.set(db.collection(l).doc(id), r))); }
+        tell('Checking every pack');
+        let back = await readBack();
+        // Left over from an earlier try that was broken off: hidden, because nothing can be deleted.
+        const extra = Object.entries(MAIN).flatMap(([l, name]) => back[l].filter((r) => !want.has(name + '/' + r.id) && !r.removed).map((r) => db.collection(name).doc(r.id)));
+        if (extra.length) { await guarded((t) => extra.forEach((r) => t.update(r, { removed: true }))); back = await readBack(); }
+        const got = new Map([...Object.entries(MAIN).flatMap(([l, name]) => back[l].map(({ id, ...r }) => [name + '/' + id, flat(r)])), ...back.single.map(({ id, ...r }) => [OWN + '/' + id, flat(r)])]);
+        for (const [k, text] of want) if (got.get(k) !== text) throw fail('copy', 'The copy is not the same as the original, so nothing was switched. Try again.');
+        proof(next, { ...next, ...Object.fromEntries(Object.keys(MAIN).map((l) => [l, back[l]])), ...mainRecords(back.single) }, 'The copy does not give the same costs, so nothing was switched. Try again.');
+        const now = texts(mainDocs(Changes.merge(await originals())));
+        if (now.size !== want.size || [...want].some(([k, text]) => now.get(k) !== text)) { await listenAfresh(); continue; } // something was changed in the meantime, or this window had not heard of it: once more from the start
+        tell('Switching');
+        const at = Date.now(), by = state.user.email, e = stamp(first(next));
+        await guarded(async (t, saveId) => {
+          t.set(db.collection(CHANGES).doc(e.id), { n: 1, at: e.at, by, kind: e.kind, what: e.what, body: JSON.stringify(e) });
+          t.set(db.collection(NEW.settings).doc('switch'), { at, by });
+          t.set(db.collection(OWN).doc('state'), { rev: 1, changes: 1, since: at, by, at, saveId });
+        });
+        if (!(await isMain())) reopen();
+        return;
+      }
+      throw fail('busy', 'Something was saved again and again while copying. Close the other windows of this app and try again.');
+    } catch (e) {
+      if (e.code === 'switched' && await isMain()) return; // another window was faster
+      throw ['late', 'offline', 'unavailable', 'deadline-exceeded', 'cancelled'].includes(e.code) ? fail('late', 'The line to the database broke off. If this page still shows the trial when the internet is back, nothing has changed. Then try again.') : e;
+    } finally { copying = false; lastUse = Date.now(); tell(''); }
+  }
 
   /* ---------- practice copy ---------- */
   function openPractice() {
     if (state.practice || state.stage !== 'ready') return;
-    const data = Changes.merge(state.data);
+    const data = state.data.merged ? { ...state.data, log: [] } : Changes.merge(state.data);
     set({ practice: true, live: state.data, data, version: state.version + 1, off: Changes.compare(state.data, data).off });
   }
   const closePractice = () => state.practice && set({ practice: false, data: state.live, live: null, version: state.version + 1 });
 
   function startSample(only) { // only = a page that has nothing but the sample, without a login behind it
     closeLists();
-    set({ stage: 'ready', sample: true, only: only === true, practice: false, live: null, user: null, data: { packing: { items: {}, links: {} }, doubles: { links: {}, apart: {} }, checks: {}, loading: { sent: {}, skip: {}, leave: {} }, backup: {}, log: [], ...Sample.data() }, version: state.version + 1, problem: null, guard: null, offline: false, seenAt: new Date(), byeReason: '' });
+    const data = { packing: { items: {}, links: {} }, doubles: { links: {}, apart: {} }, checks: {}, loading: { sent: {}, skip: {}, leave: {} }, backup: {}, log: [], ...Sample.data() };
+    set({ ...BLANK, stage: 'ready', sample: true, only: only === true, user: null, version: state.version + 1, seenAt: new Date(), byeReason: '', data, ...(only !== true && seenMain() ? sampleAsMain(data) : {}) }); // after the switch the sample is the main app, too
   }
 
-  return { start, login, logout, startSample, asleep: () => !!asleep, openPractice, closePractice, commit, change, note, readLoading, newId, newType, checkGuard, checkLine: beat, real, get: () => state, watch: (f) => { watchers.add(f); return () => watchers.delete(f); } };
+  return { start, login, logout, startSample, seenMain, asleep: () => !!asleep, openPractice, closePractice, commit, change, note, moreChanges, readLoading, readCopy, askRules, switchOver, newId, newType, checkGuard, checkLine: beat, real, get: () => state, watch: (f) => { watchers.add(f); return () => watchers.delete(f); } };
 })();
 </script>
 <script id="screens">
@@ -2408,12 +2706,12 @@ function useKept(key, first) {
   return [v, (x) => { kept[key] = x; set(x); }];
 }
 // Unsaved work. It is kept when you move between pages, get logged out, or reload the page, and goes when the tab is closed.
-const DRAFT_BOX = 'costing-new-drafts';
-const drafts = new Map((() => { try { return JSON.parse(sessionStorage.getItem(DRAFT_BOX)) || []; } catch (e) { return []; } })()), draftWatch = new Set();
-// Unsaved work on the real data, in the practice copy and on the sample data never mix: each has its own set, changed over when the data changes.
-let draftSet = 'real';
+const DRAFT_BOX = 'costing-new-drafts', draftBox = (() => { try { const x = JSON.parse(sessionStorage.getItem(DRAFT_BOX)); return Array.isArray(x) ? { set: 'real', list: x } : x && Array.isArray(x.list) ? x : { set: 'real', list: [] }; } catch (e) { return { set: 'real', list: [] }; } })();
+const drafts = new Map(draftBox.list), draftWatch = new Set();
+// Unsaved work of the trial, of the main app, in the practice copy and on the sample data never mix: each has its own set, changed over when the data changes.
+let draftSet = draftBox.set;
 const otherSets = {};
-const setOf = (st) => (st.practice ? 'practice' : '') + (st.sample ? 'sample' : '') || 'real';
+const setOf = (st) => (st.practice ? 'practice' : '') + (st.sample ? 'sample' : '') || (st.main ? 'main' : 'real');
 function switchDrafts(name) {
   if (name === draftSet) return;
   otherSets[draftSet] = [[...drafts], { ...kept }];
@@ -2423,8 +2721,8 @@ function switchDrafts(name) {
   draftSet = name;
 }
 function keepDrafts() {
-  if (draftSet !== 'real') return;
-  try { if (drafts.size) sessionStorage.setItem(DRAFT_BOX, JSON.stringify([...drafts])); else sessionStorage.removeItem(DRAFT_BOX); } catch (e) { /* then it is kept only until a reload */ }
+  if (!['real', 'main'].includes(draftSet)) return;
+  try { if (drafts.size) sessionStorage.setItem(DRAFT_BOX, JSON.stringify({ set: draftSet, list: [...drafts] })); else sessionStorage.removeItem(DRAFT_BOX); } catch (e) { /* then it is kept only until a reload */ }
 }
 function useDraft(key) {
   const [, tick] = useState(0);
@@ -2873,8 +3171,7 @@ function PackPage({ c, id, mode, setMode }) {
   const isBox = x.box, snack = p && p.category === 'snacks';
   const mates = c.packs.filter((k) => k.productId === v.productId).sort((a, b) => num(a.mrp) - num(b.mrp) || num(a.fillWeightG) - num(b.fillWeightG));
   const shortName = (k) => { const s = RS + tidy(num(k.mrp)), twin = mates.some((m) => m.id !== k.id && num(m.mrp) === num(k.mrp)); return num(k.fillWeightG) >= 200 ? s + ' \u00b7 ' + grams(k.fillWeightG) + ' \u00d7 ' + tidy(isBoxOf(k) ? num(k.carton.pouchesPerCarton) : num((k.primaryBag || {}).pouchesPerBag) * num((k.masterBag || {}).primaryBagsPerMaster)) : twin ? s + ' \u00b7 ' + packedAs(k) : s; };
-  const setExtra = (patch, done) => save([{ list: 'packExtras', id, patch: (now) => patch(now) }], done);
-  const setNone = (k, on) => setExtra((now) => { const n = { ...(now.none || {}) }; if (on) n[k] = mark; else delete n[k]; return { none: n }; }, on ? 'Saved. No ' + NONE_WORDS[k] + ' on this pack.' : 'Saved');
+  const setNone = (k, on) => save([{ list: 'packExtras', id, patch: (now) => { const n = { ...(now.none || {}) }; if (on) n[k] = mark; else delete n[k]; return { none: n }; } }], on ? 'Saved. No ' + NONE_WORDS[k] + ' on this pack.' : 'Saved', null, { what: packLabel(c, v), kind: 'packs', lines: [(on ? 'Has no ' : 'No longer marked as without ') + NONE_WORDS[k]] });
   const undo = (k) => html` <button type="button" class="link quiet small" disabled=${busy} onClick=${() => setNone(k, false)}>Undo</button>`;
 
   const m = typed(want), mOk = m === '' || (m >= 0 && m <= 1000), sell = x.costOk && mOk && m !== '' ? x.priceFor(m) : null, sure = sell === null ? null : x.priceFor(m, true), diff = sell === null ? null : sell - num(v.sellingPricePerUnit);
@@ -2900,7 +3197,7 @@ function PackPage({ c, id, mode, setMode }) {
               ${(pm.outer.rate > 0 || !(x.innerBags === 1 && pm.inner.rate > 0)) && html`<${Line} label=${html`${unit === 'bori' ? 'Bori' : 'Outer bag'}${none.outer && !pm.outer.rate && !pm.outer.none ? undo('outer') : ''}`} sub=${typeOfSlot('outer').replace(' \u00b7 ', '')} value=${pm.outer.rate > 0 ? money(pm.outer.rate) : none.outer || pm.outer.none ? 'None' : miss} />`}`}
           ${x.toys > 0 && html`<${Line} label="Toys" value=${money(x.toys)} />`}
           <${Line} label=${'Freight, ' + (mode === 'out' ? 'outstation' : 'local')} value=${money(x.freight)} />
-          ${byPack && html`<${WageLine} key=${id} id=${id} unit=${unit} extra=${extra} old=${!Costing.isBlank(extra.wage) && extra.wageFor !== mark} busy=${busy} onSave=${(w, after) => save([{ list: 'packExtras', id, patch: () => ({ wage: w, wageFor: mark }) }], 'Packing wage saved', after)} />`}
+          ${byPack && html`<${WageLine} key=${id} id=${id} unit=${unit} extra=${extra} old=${!Costing.isBlank(extra.wage) && extra.wageFor !== mark} busy=${busy} onSave=${(w, after) => save([{ list: 'packExtras', id, patch: () => ({ wage: w, wageFor: mark }) }], 'Packing wage saved', after, { what: packLabel(c, v), kind: 'packs', lines: [['Packing wage', Costing.isBlank(extra.wage) ? 'none' : RS + price(num(extra.wage)), RS + price(w)]] })} />`}
           <${Line} cls="sum" label="Total cost" value=${x.costOk ? money(x.cost) : DASH} />
         </div>
         ${!c.merged && c.mats.length > 0 && (open.length > 0 || typed1) && html`<p class="small mut" style="margin-top:.375rem">${open.length ? 'No type yet for ' + listed(open.map((s) => SLOTS[s][1])) + ', so the pack\u2019s own rate counts. ' : 'Packing rates come from Packing materials. '}<button type="button" class="link quiet small" onClick=${() => choose(open[0] || (isBox ? 'carton' : 'film'))}>${open.length ? 'Choose a type' : 'Change the type'}</button></p>`}
@@ -3281,7 +3578,8 @@ function SettingsPage({ c, st, mode }) {
       <div class="stack">${draft && html`<${Effect} c=${c} after=${after} mode=${mode} ready=${effect} first=${stop ? () => sumText : undefined}><div class="row only-wide" style="flex:1;gap:.625rem">${buttons}</div><//>`}
       <section class="card pad"><h2>Profit colours</h2><div style="margin-top:.25rem"><label class="field"><span><${Chip} kind="bad">Loss<//> below</span><span class="unit"><${Num} value=${d.now.lossBelow} wrong=${wrong('lossBelow') || order} onChange=${set('lossBelow')} /><span>%</span></span></label><label class="field"><span><${Chip} kind="warn">Thin<//> below</span><span class="unit"><${Num} value=${d.now.thinBelow} wrong=${wrong('thinBelow') || order} onChange=${set('thinBelow')} /><span>%</span></span></label><div style="padding:.4375rem 0"><${Chip} kind="ok">Good<//> ${'\u00a0'}${tidy(num(typed(d.now.thinBelow)))}% and above</div>${order && html`<p class="err">\u201cThin\u201d must be higher than \u201cLoss\u201d.</p>`}</div></section>
       <section class="card pad"><h2>Screen colour</h2><div role="group" aria-label="Screen colour" class="row" style="gap:.625rem;margin-top:.625rem">${Object.entries(THEMES).map(([k, [name, a, b, e]]) => html`<button type="button" key=${k} class="swatch" aria-pressed=${String(theme === k)} onClick=${() => { setTheme(k); pickTheme(k); }}><span aria-hidden="true"><i style=${'background:' + a}></i><i style=${'background:' + b}></i><i style=${'background:' + e}></i></span>${name}</button>`)}</div></section>
-      <section class="card pad"><h2>Safety</h2>${c.merged ? html`<p class="small mut" style="margin-top:.375rem">This is a practice copy. Nothing you change here is saved.</p>` : st.sample ? html`<p class="small mut" style="margin-top:.375rem">You are looking at sample data. Nothing is read from or saved to the real database.</p>` : html`<p style="margin-top:.5rem">${st.guard === 'locked' ? html`<${Chip} kind="ok">Locked<//> This login cannot change the old app's data.` : st.guard === 'open' ? html`<${Chip} kind="bad">Not locked<//> This login can also change the old app's data.` : html`<${Chip} kind="warn">Not checked<//> <button type="button" class="link" onClick=${() => Store.checkGuard()}>Check now</button>`}</p>`}<div class="row" style="justify-content:space-between;margin-top:.75rem"><a class="btn" href="#/settings/backup">Backup</a>${!st.practice && html`<span class=${'small ' + (old ? 't-warn' : 'mut')}>${last}</span>`}</div></section></div></div>
+      <section class="card pad"><h2>Safety</h2>${st.practice ? html`<p class="small mut" style="margin-top:.375rem">This is a practice copy. Nothing you change here is saved.</p>` : st.main ? html`<p class="small mut" style="margin-top:.375rem">Main app since ${dayText(st.data.state.since)}. ${st.sample ? 'With the sample data, so nothing is real.' : 'The old app\u2019s data stay as they were on that day.'} <a class="link small" href="#/settings/switch">More</a></p>` : st.sample ? html`<p class="small mut" style="margin-top:.375rem">You are looking at sample data. Nothing is read from or saved to the real database.</p>` : html`<p style="margin-top:.5rem">${st.guard === 'locked' ? html`<${Chip} kind="ok">Locked<//> This login cannot change the old app's data.` : st.guard === 'open' ? html`<${Chip} kind="bad">Not locked<//> This login can also change the old app's data.` : html`<${Chip} kind="warn">Not checked<//> <button type="button" class="link" onClick=${() => Store.checkGuard()}>Check now</button>`}</p>`}<div class="row" style="justify-content:space-between;margin-top:.75rem"><a class="btn" href="#/settings/backup">Backup</a>${!st.practice && html`<span class=${'small ' + (old ? 't-warn' : 'mut')}>${last}</span>`}</div></section>
+      ${!st.main && !st.practice && html`<section class="card pad"><h2>Switch to this app</h2><p class="small mut" style="margin-top:.375rem">${st.sample ? 'Try out how it works, with the sample data.' : 'This app takes over from the old one. From then on everything is saved for real.'}</p><a class="btn" style="margin-top:.75rem" href="#/settings/switch">Look at the steps</a></section>`}</div></div>
     ${byPack && html`<section class="card"><div class="head"><h2>Packing wages for one bori, bag or box</h2><div class="grow"></div>${need > 0 ? html`<${Chip} kind="warn">${plural(need, 'pack still needs', 'packs still need')} a wage<//>` : html`<${Chip} kind="ok">All entered<//>`}</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(23rem,100%),1fr));gap:0 2rem;padding:0 1rem 1rem">${packs.map((v) => html`<label class="field" key=${v.id} style="border-bottom:1px solid var(--line)"><span>${packName(c, v)} <span class="small mut">${packDetail(v)}</span>${oldWage(v) && html` <button type="button" class="link small" style="color:var(--warn)" onClick=${(e) => { e.preventDefault(); setWage(v, wageOf(v)); }}>Pack changed. Wage still right?</button>`}</span><span class="unit"><${Num} low value=${wageOf(v)} wrong=${(wageOf(v) !== '' && !(typed(wageOf(v)) >= 0)) || oldWage(v)} onChange=${(s) => setWage(v, s)} /><span style="min-width:1rem">₹</span></span></label>`)}</div></section>`}
     ${draft && html`<div class="bar"><p style="flex:1 1 14rem">${sumText}</p>${buttons}</div>`}</fieldset></div>${cut}`;
@@ -3767,13 +4065,16 @@ function whenText(at) {
 }
 const lineText = (l) => (Array.isArray(l) ? l[0] + ' ' + (l[1] ? l[1] + ' → ' : '') + l[2] : String(l));
 function ChangesPage({ c, id, mode }) {
-  const st = Store.get(), log = st.data.log || [], [q, setQ] = useKept('log.q', ''), [kind, setKind] = useKept('log.kind', 'all'), [go, busy, cut] = useChange();
+  const st = Store.get(), log = st.data.log || [], [q, setQ] = useKept('log.q', ''), [kind, setKind] = useKept('log.kind', 'all'), [go, busy, cut] = useChange(), [wait, setWait] = useState(''), main = st.main && !st.practice;
   const off = useMemo(() => Changes.undone(log), [log]), names = new Map(log.map((e) => [e.id, e]));
   const title = (e) => (e.undo ? 'Undone: ' : '') + e.what, all = [...log].reverse(), rows = all.filter((e) => (kind === 'all' || e.kind === kind) && has(title(e) + ' ' + list(e.lines).map(lineText).join(' '), q));
   const pick = id && names.has(id) ? id : rows[0] ? rows[0].id : '', e = names.get(pick), ref = useDetail(id), gone = e && off.get(e.id);
+  // To undo what was sent to Loading, its list as it is now is needed. Older changes are read on request.
+  const needsList = !!e && e.kind === 'loading' && !gone && !st.data.skus, get = async (word, job) => { setWait(word); try { await job(); } catch (x) { say(x.message, 'bad'); } setWait(''); }, more = main && log.length > 0 && log[0].n > 1;
+  useEffect(() => { if (needsList && !wait) get('list', Store.readLoading); }, [needsList]);
   // What undoing would do. What was changed again later stays as it is now.
   const back = useMemo(() => {
-    if (!e || gone) return null;
+    if (!e || gone || needsList) return null;
     const { can, later } = Changes.undo(st.data, e.moves);
     if (!can.length) return { stop: 'It was changed again later. Undo the later change first.' };
     try { return { moves: can, later, after: Costing.create(Changes.make(st.data, can)) }; } catch (x) { return { stop: x.message }; }
@@ -3782,12 +4083,14 @@ function ChangesPage({ c, id, mode }) {
   const place = e && e.moves.length === 1 && !e.moves[0].add ? { rms: '#/ingredients/', mats: '#/packing/', products: '#/products/', subs: '#/subrecipes/', packs: '#/pack/' }[e.moves[0].list] : '', there = place && Changes.find(st.data, e.moves[0].list, e.moves[0].id), open = there && !there.removed ? place + e.moves[0].id : '';
   return html`<${Top} title="Changes"><${Find} label="Search changes" value=${q} onChange=${setQ} />${c.merged && html`<${Pick} label="Show" value=${kind} options=${SHOW} onChange=${setKind} />`}<//>
     ${!c.merged && html`<div class="note"><span>This list holds what you change in your packing materials, and the ingredients you merge. In the practice copy it holds every change.</span></div>`}
-    ${!log.length ? html`<div class="card empty">Nothing changed yet. ${c.merged ? 'Every save in this practice copy will stand here, and can be undone.' : html`Every save under <a class="link" href="#/packing">Packing materials</a> and <a class="link" href="#/ingredients/doubles">Double ingredients</a> will stand here, and can be undone.`}</div>` : html`<div class="fit"><div class="split wide-left"><section class="card tbl"><table class="t"><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Change</th></tr></thead><tbody>
+    ${!log.length ? html`<div class="card empty">Nothing changed yet. ${c.merged ? 'Every save' + (st.practice ? ' in this practice copy' : '') + ' will stand here, and can be undone.' : html`Every save under <a class="link" href="#/packing">Packing materials</a> and <a class="link" href="#/ingredients/doubles">Double ingredients</a> will stand here, and can be undone.`}</div>` : html`<div class="fit"><div class="split wide-left"><section class="card tbl"><table class="t"><thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">Change</th></tr></thead><tbody>
       ${rows.map((x) => { const u = off.get(x.id), l = list(x.lines).map(lineText); return html`<tr key=${x.id} class=${'go top' + (u ? ' faint' : '')} aria-selected=${String(x.id === pick)} onClick=${rowGo('#/changes/' + x.id)}><td class="mut">${whenText(x.at)}</td><th scope="row"><a href=${'#/changes/' + x.id}>${title(x)}</a></th><td>${l.slice(0, 4).map((t, i) => html`<div key=${i}>${t}</div>`)}${l.length > 4 && html`<div class="mut">and ${l.length - 4} more</div>`}${u && html`<div style="margin-top:.25rem"><${Chip}>Undone ${whenText(u.at).startsWith('Today') || whenText(u.at).startsWith('Yest') ? whenText(u.at).split(',')[0].toLowerCase() : 'on ' + whenText(u.at).split(',')[0]}<//></div>`}</td></tr>`; })}
-      ${!rows.length && html`<tr><td colspan="3" class="empty">No change matches.</td></tr>`}</tbody></table></section>
+      ${!rows.length && html`<tr><td colspan="3" class="empty">No change matches.</td></tr>`}</tbody></table>${more && html`<p style="padding:.625rem 1rem .75rem;border-top:1px solid var(--line)"><button type="button" class="link" disabled=${!!wait} onClick=${() => get('older', Store.moreChanges)}>${wait === 'older' ? 'Reading\u2026' : 'Show older changes'}</button></p>`}</section>
       <div class="stack stick" ref=${ref}>${e && html`<section class="card pad"><h2 class="big">${title(e)}</h2><p class="small mut" style="margin:.125rem 0 .375rem">${whenText(e.at).replace(/^(Today|Yesterday), /, (x) => 'Changed ' + x.toLowerCase().replace(', ', ' at ')).replace(/^(\d)/, 'Changed on $1')}</p>
           ${list(e.lines).map((l, i) => (Array.isArray(l) ? html`<${Line} key=${i} label=${l[0]} value=${html`${l[1] && html`<span class="mut">${l[1]} →</span> `}${l[2]}`} />` : html`<p key=${i} style="padding:.375rem 0">${l}</p>`))}${open && html`<p style="margin-top:.5rem"><a class="link" href=${open}>Open ${e.moves[0].list === 'packs' ? 'pack' : e.moves[0].list === 'mats' ? 'type' : 'it'}</a></p>`}</section>
         ${gone ? html`<section class="card pad"><p>This was undone ${whenText(gone.at).replace(/^(Today|Yesterday)/, (x) => x.toLowerCase())}. To bring it back, undo the undoing: <a class="link" href=${'#/changes/' + gone.id}>open it</a>.</p></section>`
+          : needsList ? html`<section class="card pad"><h2>Undo</h2><p style="margin-top:.375rem">${wait ? 'Reading the list of the Loading app\u2026' : html`For this the list of the Loading app is needed. <button type="button" class="link" onClick=${() => get('list', Store.readLoading)}>Read it</button>`}</p></section>`
+          : !e.moves.length ? ''
           : back.stop ? html`<section class="card pad"><h2>Undo</h2><p style="margin-top:.375rem">Not possible now. ${back.stop}</p></section>`
           : html`<${Effect} c=${c} after=${back.after} mode=${mode} title="What undoing changes" quiet=${e.kind === 'loading'} first=${e.kind === 'loading' ? () => 'The SKUs in Loading get their old figures back. New SKUs are switched off there. Costs and profits stay the same.' : undefined} note=${(back.later.length ? listed([...new Set(back.later.map((m) => m.name || 'One item'))].slice(0, 4)) + (back.later.length > 4 ? ' and others' : '') + ' changed again later and stay' + (back.later.length === 1 ? 's' : '') + ' as now. ' : '') + 'Undoing is listed as a change too, so you can also undo that.'}><button type="button" class="btn pri" style="flex:1" disabled=${busy} onClick=${undo}>${busy ? 'Saving…' : 'Undo this change'}</button><//>`}`}</div></div></div>`}${cut}`;
 }
@@ -3876,6 +4179,7 @@ const notTheSame = (groups) => Store.note('doubles', (now) => ({ apart: { ...(no
 
 /* ---------- the page ---------- */
 const checkHref = (f) => '#/checks/' + encodeURIComponent(f.key);
+const rulesOf = (c) => (c.merged ? Checks.RULES.filter((r) => r.id !== 'copy') : Checks.RULES); // when everything stands in one place, nothing is compared with the old app any more
 function ChecksPage({ c, st, id, mode, all }) {
   const own = st.data.checks || {}, open = useMemo(() => Checks.open(all, own.ok, today(), own.limits), [all, own]), right = all.filter((f) => !open.includes(f));
   const [showRight, setShowRight] = useState(false), [wide, setWide] = useKept('checks.wide', {}), [busy, setBusy] = useState(false);
@@ -3891,13 +4195,13 @@ function ChecksPage({ c, st, id, mode, all }) {
   const again = (f) => put(() => Store.note('checks', (now) => { const ok = { ...(now.ok || {}) }; delete ok[f.key]; return { ok }; }).then(() => true, (e) => { say(e.message, 'bad'); return false; }), 'It is checked again.');
   const row = (f) => { const [where, what] = checkText(c, f), n = news(f); return html`<tr key=${f.key} class="go top" aria-selected=${String(!!pick && pick.key === f.key)} onClick=${rowGo(checkHref(f))}><th scope="row"><a href=${checkHref(f)}>${where}</a></th><td>${what}${n > 0 && html` <${Chip}>${f.rows && n < f.rows.length ? n + ' new' : 'New'}<//>`}${f.rule === 'twin' && !f.merged && html` <a class="link" style="margin-left:.375rem" href=${f.go}>Merge</a>`}</td><td class="r">${f.packs.length || ''}</td></tr>`; };
   // A rule with many lines shows the first five, so that the others can be seen, too.
-  const rows = (l) => { const out = []; for (const r of Checks.RULES) { const mine = l.filter((f) => f.rule === r.id), many = mine.length > 6 && !wide[r.id + (mine[0] || {}).level]; out.push(...(many ? mine.slice(0, 5) : mine).map(row)); if (many) out.push(html`<tr key=${'more ' + r.id}><td colspan="3"><button type="button" class="link" onClick=${() => setWide({ ...wide, [r.id + mine[0].level]: true })}>Show ${mine.length - 5} more: ${r.text.charAt(0).toLowerCase() + r.text.slice(1)}</button></td></tr>`); } return out; };
+  const rows = (l) => { const out = []; for (const r of rulesOf(c)) { const mine = l.filter((f) => f.rule === r.id), many = mine.length > 6 && !wide[r.id + (mine[0] || {}).level]; out.push(...(many ? mine.slice(0, 5) : mine).map(row)); if (many) out.push(html`<tr key=${'more ' + r.id}><td colspan="3"><button type="button" class="link" onClick=${() => setWide({ ...wide, [r.id + mine[0].level]: true })}>Show ${mine.length - 5} more: ${r.text.charAt(0).toLowerCase() + r.text.slice(1)}</button></td></tr>`); } return out; };
   const group = (title, kind, l) => l.length > 0 && html`<section class="card tbl"><div class="head" style="padding-bottom:.125rem"><h2>${title}</h2><${Chip} kind=${kind}>${l.length}<//></div><table class="t flat checks"><thead><tr><th scope="col">Where</th><th scope="col">What</th><th scope="col" class="r">Packs</th></tr></thead><tbody>${rows(l)}</tbody></table></section>`;
   const bad = open.filter((f) => f.level === 'bad'), warn = open.filter((f) => f.level !== 'bad');
   return html`<${Top} title="Checks"><span class="small mut">Runs after every change</span><a class="btn" href="#/checks/rules">Rules</a><//>
     <div class="fit"><div class="split wide-left"><div class="stack">
       ${group('Fix first', 'bad', bad)}${group('Have a look', 'warn', warn)}
-      ${!open.length && html`<div class="card empty"><p><b>Nothing looks wrong.</b></p><p style="margin-top:.25rem">All ${Checks.RULES.length} rules have looked at your data.</p></div>`}
+      ${!open.length && html`<div class="card empty"><p><b>Nothing looks wrong.</b></p><p style="margin-top:.25rem">All ${rulesOf(c).length} rules have looked at your data.</p></div>`}
       ${right.length > 0 && html`<div class="row small mut" style="justify-content:space-between;padding:0 .25rem"><span>${right.length === 1 ? '1 line is' : right.length + ' lines are'} marked as right.</span><button type="button" class="link small" onClick=${() => setShowRight(!showRight)}>${showRight ? 'Hide' : 'Show'} ${right.length === 1 ? 'it' : 'them'}</button></div>`}
       ${showRight && right.length > 0 && html`<section class="card tbl"><table class="t flat checks"><tbody>${right.map((f) => { const [where, what] = checkText(c, f); return html`<tr key=${f.key} class="top faint"><th scope="row">${where}</th><td>${what}</td><td class="r"><button type="button" class="link small" disabled=${busy} onClick=${() => again(f)}>Check again</button></td></tr>`; })}</tbody></table></section>`}</div>
       <div class="stack stick" ref=${ref}>${pick && html`<${CheckDetail} key=${pick.key} c=${c} st=${st} f=${pick} mode=${mode} busy=${busy} hidden=${right.includes(pick)} onRight=${() => put(() => markRight([pick]), pick.rule === 'twin' && !pick.merged ? 'Marked as not the same.' : 'Marked as right.').then(() => { location.hash = '#/checks'; })} onAgain=${() => again(pick)} />`}<${ForClaude} c=${c} st=${st} open=${open} /></div></div></div>`;
@@ -3946,7 +4250,7 @@ function RulesPage({ c, st, mode }) {
   const wrong = Checks.RULES.some(bad), usual = Object.fromEntries(Object.entries(Checks.LIMITS).map(([k, v]) => [k, show(v)]));
   const save = async () => { setBusy(true); try { await Store.note('checks', () => ({ limits: Object.fromEntries(Object.entries(limits).filter(([k, v]) => v !== Checks.LIMITS[k])), off: d.off })); setDraft(null); say('Limits saved'); } catch (e) { say(e.message, 'bad'); } setBusy(false); };
   const card = (g) => html`<section class="card tbl" key=${g}><div class="head" style="padding-bottom:0"><h2>${g}</h2></div><table class="t flat rules"><thead><tr><th scope="col"><span class="small"></span></th><th scope="col">Rule</th><th scope="col">Limit</th><th scope="col" class="r">Found</th></tr></thead><tbody>
-    ${Checks.RULES.filter((r) => r.group === g).map((r) => { const off = !r.always && !!d.off[r.id], n = found[r.id] || 0; return html`<tr key=${r.id} class=${off ? 'faint' : ''}><td>${!r.always && html`<input type="checkbox" class="tick" aria-label=${r.text} checked=${!off} onChange=${() => { const o = { ...d.off }; if (off) delete o[r.id]; else o[r.id] = true; change({ off: o }); }} />`}</td><th scope="row">${c.merged ? r.text.replace(' in the old app', '') : r.text}</th>
+    ${rulesOf(c).filter((r) => r.group === g).map((r) => { const off = !r.always && !!d.off[r.id], n = found[r.id] || 0; return html`<tr key=${r.id} class=${off ? 'faint' : ''}><td>${!r.always && html`<input type="checkbox" class="tick" aria-label=${r.text} checked=${!off} onChange=${() => { const o = { ...d.off }; if (off) delete o[r.id]; else o[r.id] = true; change({ off: o }); }} />`}</td><th scope="row">${r.text}</th>
       <td>${r.limit ? html`<span class="row" style="gap:.4375rem;flex-wrap:nowrap"><${Num} low style="width:3.75rem" aria-label=${'Limit: ' + r.text} disabled=${off} value=${d.limits[r.limit]} wrong=${bad(r)} onChange=${(v) => change({ limits: { ...d.limits, [r.limit]: v } })} /><span class="small mut">${r.unit}</span></span>` : r.always ? html`<span class="small mut">Always on</span>` : ''}</td><td class="r">${off ? html`<span class="mut">off</span>` : n ? html`<b>${n}</b>` : html`<span class="mut">0</span>`}</td></tr>`; })}</tbody></table></section>`;
   return html`<${Top} title="Rules" back="#/checks">${draft && html`<${Chip} kind="warn">Not saved<//><button type="button" class="btn" disabled=${busy} onClick=${() => setDraft(null)}>Discard</button>`}<button type="button" class="btn" disabled=${Changes.same(d, { limits: usual, off: {} })} onClick=${() => change({ limits: usual, off: {} })}>Usual limits</button><button type="button" class="btn pri" disabled=${busy || !draft || wrong} onClick=${save}>${busy ? 'Saving\u2026' : 'Save limits'}</button><//>
     ${wrong && html`<p class="err">Correct the red boxes first.</p>`}
@@ -4364,9 +4668,13 @@ function lastBackup(own) { // [text, does it need one?]
   const at = (own || {}).at, n = at ? daysAgo(at) : null;
   return [!at ? 'No backup file yet' : 'Last one ' + (n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'), !at || n > 30];
 }
+function saveBackup(st) { // always the real data, never a practice copy
+  const d = new Date(), two = (n) => String(n).padStart(2, '0');
+  if (saveFile('Maruti Costing backup ' + today() + ' ' + two(d.getHours()) + '-' + two(d.getMinutes()) + '.json', JSON.stringify(Backup.make(Store.real(), st.user ? st.user.email : '')), 'application/json')) Store.note('backup', () => ({ at: Date.now() })).then(() => say('Backup file saved. Put a copy on Google Drive too.'), () => say('The file is saved. Only its date could not be noted.'));
+}
 const lower = (s) => s.replace(/^(Today|Yesterday)/, (x) => x.toLowerCase());
 function BackupPage({ c, st, mode }) {
-  const [file, setFile] = useKept('bk.file', null), [ticks, setTicks] = useKept('bk.ticks', {}), [q, setQ] = useKept('bk.q', ''), [all, setAll] = useState(false), [reading, setReading] = useState(false), [problem, setProblem] = useState(''), [go, busy, cut] = useChange(), chooser = useRef();
+  const [file, setFile] = useKept('bk.file', null), [ticks, setTicks] = useKept('bk.ticks', {}), [q, setQ] = useKept('bk.q', ''), [all, setAll] = useState(false), [reading, setReading] = useState(''), [problem, setProblem] = useState(''), [go, busy, cut] = useChange(), chooser = useRef();
   const real = Store.real(), [last, old] = lastBackup(real.backup), can = c.merged, before = st.practice ? st.live : st.data.merged ? null : st.data;
   // What is different, with the texts of its rows
   const entries = useMemo(() => {
@@ -4382,18 +4690,21 @@ function BackupPage({ c, st, mode }) {
     try { return { moves, after: Costing.create(Changes.make(st.data, moves)) }; }
     catch (e) { const also = e.code === 'used' ? Backup.needs(st.data, entries, on) : []; return { also, stop: also.length ? 'Together with ' + (on.length === 1 ? 'this' : 'these') + ', ' + listed(also.slice(0, 4).map((x) => x.text).concat(also.length > 4 ? [also.length - 4 + ' more'] : [])) + (also.length === 1 ? ' has' : ' have') + ' to go back too.' : e.message }; }
   }, [entries, on.map((e) => e.key).join()]);
+  const days = Object.entries((real.copies || {}).days || {}).map(([slot, d]) => ({ slot, ...d })).sort((a, b) => b.at - a.at), since = (d) => ((real.state || {}).changes || 0) - (d.changes || 0);
+  const compareWith = (got) => { setTicks({}); setQ(''); setAll(false); setFile(got); };
+  const openCopy = async (d) => {
+    setReading(d.slot); setProblem('');
+    try { compareWith({ ...(await Backup.read(new TextEncoder().encode(await Store.readCopy(d.slot)))), at: d.at, name: 'Daily copy', slot: d.slot }); } catch (x) { setProblem(x.message); }
+    setReading('');
+  };
   const put = (l, yes) => { const t = { ...ticks }; l.forEach((e) => { if (yes && !e.stop) t[e.key] = true; else delete t[e.key]; }); setTicks(t); };
   const open = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; // so that the same file can be chosen again
     if (!f) return;
-    setReading(true); setProblem('');
-    try { const got = await Backup.read(new Uint8Array(await f.arrayBuffer())); setTicks({}); setQ(''); setAll(false); setFile({ ...got, name: f.name }); }
+    setReading('file'); setProblem('');
+    try { compareWith({ ...(await Backup.read(new Uint8Array(await f.arrayBuffer()))), name: f.name }); }
     catch (x) { setProblem(x.code === 'file' ? x.message : 'The file could not be read.'); }
-    setReading(false);
-  };
-  const save = () => {
-    const d = new Date(), two = (n) => String(n).padStart(2, '0');
-    if (saveFile('Maruti Costing backup ' + today() + ' ' + two(d.getHours()) + '-' + two(d.getMinutes()) + '.json', JSON.stringify(Backup.make(real, st.user ? st.user.email : '')), 'application/json')) Store.note('backup', () => ({ at: Date.now() })).then(() => say('Backup file saved. Put a copy on Google Drive too.'), () => say('The file is saved. Only its date could not be noted.'));
+    setReading('');
   };
   const bring = () => { const l = on.flatMap((e) => e.show.map((r) => [e.text + (e.state === 'changed' ? ', ' + r[0] : ''), r[2] || 'now', r[1] === DASH && e.state === 'new' ? 'removed' : r[1]])); go({ what: 'Brought back, state of ' + lower(whenText(file.at)), kind: 'backup', lines: l.length > 30 ? [...l.slice(0, 29), 'and ' + (l.length - 29) + ' more lines'] : l, moves: back.moves }, 'Brought back', () => setTicks({}), 'all'); };
   const when = file && (file.at ? lower(whenText(file.at)) : 'this file'), shown = some.some((e) => !e.stop) && some.every((e) => ticks[e.key] || e.stop);
@@ -4401,10 +4712,12 @@ function BackupPage({ c, st, mode }) {
     <div class="fit"><div class="split free bk"><div class="stack">
       <section class="card pad"><div class="row" style="justify-content:space-between;gap:.25rem .75rem"><h2>Backup file</h2>${!st.practice && html`<span class=${'small ' + (old ? 't-warn' : 'mut')} style=${old ? 'font-weight:600' : ''}>${last}</span>`}</div>
         <p style="margin-top:.375rem">One file with everything. Save it on Google Drive too, in case the database itself is lost.</p>${st.practice && html`<p class="small mut" style="margin-top:.375rem">The file always holds your real data. To save one, close the practice copy.</p>`}
-        <div class="row" style="gap:.625rem;margin-top:.75rem"><button type="button" class="btn pri" disabled=${st.practice} onClick=${save}>Save backup file</button><button type="button" class="btn" disabled=${reading} onClick=${() => chooser.current.click()}>${reading ? 'Reading\u2026' : 'Compare with a file'}</button><input type="file" hidden accept=".json,.zip,application/json,application/zip" aria-label="Backup file to compare with" ref=${chooser} onChange=${open} /></div>
+        <div class="row" style="gap:.625rem;margin-top:.75rem"><button type="button" class="btn pri" disabled=${st.practice} onClick=${() => saveBackup(st)}>Save backup file</button><button type="button" class="btn" disabled=${!!reading} onClick=${() => chooser.current.click()}>${reading === 'file' ? 'Reading\u2026' : 'Compare with a file'}</button><input type="file" hidden accept=".json,.zip,application/json,application/zip" aria-label="Backup file to compare with" ref=${chooser} onChange=${open} /></div>
         ${problem && html`<p class="err" role="alert" style="margin-top:.625rem">${problem}</p>`}</section>
-      <section class="card pad"><h2>Daily copies</h2><p style="margin-top:.375rem">They start with the switch. From then on the app makes a copy by itself at the first login of a day, and keeps it for a month.</p></section></div>
-      <div class="stack">${!file ? html`<section class="card pad"><h2>Compare and bring back</h2><p style="margin-top:.375rem">Choose a backup file. The app shows what is different now: rates, recipes, products, packs, packing materials, overheads and settings. A backup file of the old app works too.</p>${!can && html`<p style="margin-top:.5rem">During the trial it only compares. In the <b>practice copy</b> you can bring entries back, to try it out.</p>`}</section>`
+      ${!st.main ? html`<section class="card pad"><h2>Daily copies</h2><p style="margin-top:.375rem">They start with the switch. From then on the app makes a copy by itself at the first login of a day, and keeps it for a month.</p></section>`
+        : html`<section class="card tbl"><div class="head"><h2>Daily copies</h2><div class="grow"></div><span class="small mut">kept for a month</span></div>${!days.length ? html`<p class="mut" style="padding:0 1rem .875rem">The first one is made in a moment.</p>` : html`<table class="t low flat rep"><thead><tr><th scope="col">State of</th><th scope="col" class="r">Changes since</th><th scope="col"><span class="hid">Compare</span></th></tr></thead><tbody>${days.map((d) => { const here = file && file.slot === d.slot && file.at === d.at; return html`<tr key=${d.slot} aria-selected=${String(!!here)}><td>${here ? html`<b>${whenText(d.at)}</b>` : whenText(d.at)}</td><td class="r">${since(d)}</td><td class="r">${here ? html`<span class="mut">Shown</span>` : html`<button type="button" class="link" disabled=${!!reading} onClick=${() => openCopy(d)}>${reading === d.slot ? 'Reading\u2026' : 'Compare'}</button>`}</td></tr>`; })}</tbody></table>`}
+          <p class="small mut" style="padding:.625rem 1rem .75rem;border-top:1px solid var(--line)">The app makes them by itself, at the first login of a day.</p></section>`}</div>
+      <div class="stack">${!file ? html`<section class="card pad"><h2>Compare and bring back</h2><p style="margin-top:.375rem">Choose ${st.main ? 'a daily copy or ' : ''}a backup file. The app shows what is different now: rates, recipes, products, packs, packing materials, overheads and settings. A backup file of the old app works too.</p>${!can && html`<p style="margin-top:.5rem">During the trial it only compares. In the <b>practice copy</b> you can bring entries back, to try it out.</p>`}</section>`
         : html`<section class="card tbl"><div class="head"><h2>Different from ${when}</h2><div class="grow"></div>${(entries.length > 12 || q) && html`<${Find} label="Search" value=${q} onChange=${setQ} />`}<span class="small mut">${plural(entries.length, 'entry', 'entries')}</span></div>
           <p class="small mut" style="padding:0 1rem .5rem">${file.name}${file.old ? ', a backup of the old app' : ''}. It holds ${(({ ingredients: i, subRecipes: s, products: p, packs: k }) => plural(i, 'ingredient') + ', ' + plural(s, 'sub-recipe') + ', ' + plural(p, 'product') + ', ' + plural(k, 'pack'))(Backup.count(file.data))}.</p>
           ${!entries.length ? html`<p style="padding:.25rem 1rem 1rem"><strong>Nothing is different.</strong> Every rate, recipe and pack is the same now.</p>` : !rows.length ? html`<div class="empty">Nothing matches.</div>` : html`<div class=${long ? 'frame' : ''}><table class=${'t ld' + (long ? '' : ' flat')}><thead><tr>${can && html`<th scope="col" class="tk"><input type="checkbox" class="tick" aria-label="Tick all" title="Tick all" checked=${shown} onChange=${() => put(all || q ? rows : some, !shown)} /></th>`}<th scope="col">Entry</th><th scope="col">What</th><th scope="col" class="r">Then</th><th scope="col" class="r">Now</th></tr></thead><tbody>
@@ -4413,6 +4726,75 @@ function BackupPage({ c, st, mode }) {
         ${entries.length > 0 && (!can ? html`<section class="card pad"><p>During the trial the app only compares here. In the <b>practice copy</b> you can bring entries back, to try it out.</p></section>`
           : !on.length ? html`<section class="card pad"><p>Tick what should go back to how it was then. Everything else stays as it is now.</p></section>`
           : html`<${Effect} c=${c} after=${back.after || c} mode=${mode} title="What bringing back changes" first=${back.stop ? () => html`<span class="t-bad">${back.stop}</span>` : undefined} note=${back.stop ? '' : 'Only the ticked entries go back, everything else stays. It stands under Changes and can be undone.'}>${back.also && back.also.length > 0 && html`<button type="button" class="btn" onClick=${() => put(back.also, true)}>Tick ${back.also.length === 1 ? 'it' : 'them'} too</button>`}<button type="button" class="btn pri" style="flex:1" disabled=${busy || !!back.stop} onClick=${bring}>${busy ? 'Saving\u2026' : 'Bring back ' + plural(on.length, 'entry', 'entries')}</button><button type="button" class="btn" disabled=${busy} onClick=${() => setTicks({})}>Discard</button><//>`)}`}</div></div></div>${cut}`;
+}
+
+/* =====================================================================
+   7j. PAGE: Switch to this app, opened from Settings. The four steps, one after the other, and the way back
+   ===================================================================== */
+// The last check of the whole app comes before the switch. Until it is done, steps 3 and 4 stay closed. With the sample data everything can be tried out.
+const SWITCH_OPEN = false;
+
+// The database rules after the switch. They are put together here, because the login must not stand in this public file.
+const MAIN_LISTS = ['costing_ingredients', 'costing_subRecipes', 'costing_products', 'costing_packs', 'costing_packExtras', 'costing_settings', 'costing_changes', 'costing_copies'];
+const rulesText = (email) => `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Rules of the switch, made by the Costing app on ${dateText(today())}.
+    // Only this login gets in. The login of the old app is closed.
+    function costingApp() {
+      return request.auth != null
+        && request.auth.token.email == '${email}';
+    }
+
+    // The lists of the app. Records can be read, added and changed, but never deleted.
+${MAIN_LISTS.map((l) => `    match /${l}/{id} { allow read, create, update: if costingApp(); }`).join('\n')}
+
+    // The lists of the trial. They are needed until the switch is done.
+${['new_subRecipes', 'new_recipes', 'new_packs', 'new_settings'].map((l) => `    match /${l}/{id} { allow read, write: if costingApp(); }`).join('\n')}
+
+    // The lists of the old app stay as they are. Nobody can change them.
+${['rawMaterials', 'subRecipes', 'products', 'packVariants', 'overhead'].map((l) => `    match /${l}/{id} { allow read: if costingApp(); }`).join('\n')}
+  }
+}
+`;
+
+const dayText = (at) => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
+// One step: done, the one to do now, or still to come
+const Step = ({ n, state, title, children }) => html`<div class=${'step ' + state}><span class="dotn" aria-hidden="true">${state === 'done' ? html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>` : n}</span><div class="grow"><h2>${title}${state === 'done' && html`<span class="hid">, done</span>`}</h2>${children}</div></div>`;
+function SwitchPage({ st }) {
+  const real = Store.real(), main = st.main, [copy, box] = useCopy('Then replace everything in the rules with it.'), [busy, setBusy] = useState(''), [said, setText] = useState(''), [ask, setAsk] = useState(false), alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  const setSaid = (t) => { setText(t); if (t && !alive.current) say(t, 'bad'); }; // the page is drawn afresh when the lists change over
+  const proof = useMemo(() => (main ? null : Changes.compare(real, Changes.merge(real))), [real, main]);
+  const at = (real.backup || {}).at, saved = !!at && daysAgo(at) === 0, inPlace = st.sample || (st.rules === 'switch' && st.guard === 'locked'), old = st.rules === 'switch' && st.guard === 'open', open = st.sample || SWITCH_OPEN, unsaved = drafts.size > 0;
+  const now = !proof || proof.off.length ? 1 : !saved ? 2 : !inPlace ? 3 : 4, is = (n) => (n < now ? 'done' : n === now ? 'now' : 'later');
+  const run = async (word, job) => { setBusy(word); setSaid(''); try { await job(); } catch (e) { setSaid(e.message); } setBusy(''); };
+  const check = () => run('check', async () => {
+    if (!(await Store.askRules())) setSaid('They are not in place yet. After publishing it can take a minute. Then press Check again.');
+    else if (!Store.get().main && Store.get().guard === null) setSaid('The database gave no clear answer yet. Press Check again.');
+  });
+  const go = () => { setAsk(false); run('switch', async () => { await Store.switchOver(); say(st.sample ? 'Switched, with the sample data. Now everything can be changed.' : 'This is the main app now. Everything you save here counts.'); }); };
+  const right = html`<div class="stack"><section class="card pad"><h2>${main ? 'Since the switch' : 'After the switch'}</h2><div style="margin-top:.25rem"><${Line} label="Rates, recipes, products, packs" value="saved for real" /><${Line} label="\u201cSend to Loading\u201d" value="works for real" /><${Line} label="The old app" value="no longer opens" /><${Line} label="Its data" value="stay as on that day" /><${Line} label="Practice copy" value="stays, to try things out" cls="last" /></div></section>
+    <section class="card pad"><h2>The way back</h2><p style="margin-top:.375rem">Nothing in the old app\u2019s data is changed or deleted. Publish its old rules again, and it works as on the day of the switch. Firebase keeps them: under Rules, in the list of earlier versions.</p><p style="margin-top:.5rem">What you changed here after that day stands under Changes. You would have to type it in there again.</p></section></div>`;
+  if (st.practice) return html`<${Top} title="Switch to this app" back="#/settings" /><div class="card empty">The switch is made with your real data. Close the practice copy first.</div>`;
+  if (main) return html`<${Top} title="Switch to this app" back="#/settings" /><div class="fit"><div class="split wide-left free"><section class="card steps"><${Step} n="1" state="done" title=${'This is the main app since ' + dayText(real.state.since)}><p>${st.sample ? 'With the sample data, to try it out.' : 'All packs were compared once more on that day. They cost the same as before.'}</p><//></section>${right}</div></div>`;
+  const rules = (now, before) => html`<div class="row">${before}<button type="button" class=${'btn' + (now ? ' pri' : '')} disabled=${!now || !!busy || old} onClick=${() => copy(rulesText(st.user.email), () => say('Copied. Now replace everything in the rules with it, and publish.'))}>Copy the rules</button><button type="button" class="btn" disabled=${!now || !!busy} onClick=${check}>${busy === 'check' ? 'Checking\u2026' : 'Check'}</button></div>`;
+  // The rules of the trial were put back after the switch. Its data are still there.
+  if (st.wasMain) return html`<${Top} title="Switch to this app" back="#/settings" /><div class="fit"><div class="split wide-left free"><section class="card steps">
+      <${Step} n="1" state="done" title=${'This was already the main app, since ' + dayText(st.wasMain)}><p>Everything that was saved here is kept.</p><//>
+      <${Step} n="2" state="now" title="The rules of the switch again"><p>First save a backup file, because what was changed in the old app since then is not in this app\u2019s own data.</p><p>Then copy the rules, replace everything in Firebase with them and publish. This app goes on where it stopped. On the page Backup you can compare with the file, and take over what you need.</p>${rules(true, html`<button type="button" class="btn" onClick=${() => saveBackup(st)}>Save backup file</button>`)}${said && html`<p class="err" role="alert">${said}</p>`}<//></section>${right}</div></div>${box}`;
+  return html`<${Top} title="Switch to this app" back="#/settings" />
+    ${!open && html`<div class="note"><span><strong>Not open yet.</strong> The last check of the whole app comes first. Until then you can look at the steps here, and try them out with the sample data.</span></div>`}
+    <div class="fit"><div class="split wide-left free"><section class="card steps">
+      <${Step} n="1" state=${is(1)} title="The costs stay the same"><p>${proof.off.length ? html`<span class="t-bad">${plural(proof.off.length, 'pack', 'packs')} would show another cost after the switch. Please tell Claude before you go on.</span>` : 'The app has done the switch once on trial, in the memory only. All ' + proof.all + ' packs cost exactly the same afterwards as now.'}</p><//>
+      <${Step} n="2" state=${is(2)} title="Backup file"><p>${saved ? 'Saved today at ' + clock(at) + '.' : 'Save one file with everything, before anything is changed.'}</p>${now === 2 && html`<div class="row"><button type="button" class="btn pri" onClick=${() => saveBackup(st)}>Save backup file</button></div>`}<//>
+      <${Step} n="3" state=${is(3)} title="New database rules"><p>${st.sample ? 'Not needed for the sample data.' : inPlace ? 'They are in place. The old app no longer opens.' : 'Copy the rules. In Firebase open Firestore Database, then Rules. Replace everything there and publish. From then on the old app no longer opens.'}</p>
+        ${old && html`<p class="err">This is the login of the old app. Log out, and log in with the login of the new app.</p>`}${!inPlace && rules(open && now === 3)}
+        ${said && now === 3 && html`<p class="err" role="alert">${said}</p>`}<//>
+      <${Step} n="4" state=${is(4)} title="Switch"><p>The app copies your data into its own lists and checks every pack once more. If something goes wrong on the way, it stays in the trial and nothing is lost.</p>
+        ${now === 4 && unsaved && html`<p class="err">You have unsaved work, marked with a dot in the menu. Save it or discard it first.</p>`}<div class="row"><button type="button" class="btn pri" disabled=${!open || now < 4 || !!busy || !!st.copying || unsaved} onClick=${() => setAsk(true)}>${st.copying ? st.copying + '\u2026' : 'Switch now'}</button></div>${said && now === 4 && html`<p class="err" role="alert">${said}</p>`}<//></section>${right}</div></div>${box}
+    ${ask && html`<${Pop} title="Switch to this app now?" onClose=${() => setAsk(false)}><p>From then on everything you save here counts. It takes about a minute. Leave this window open until it is done.</p><div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${() => setAsk(false)}>Cancel</button><button type="button" class="btn pri" onClick=${go}>Switch now</button></div><//>`}`;
 }
 
 /* =====================================================================
@@ -4448,7 +4830,7 @@ function Login({ st }) {
     try { await Store.login(email, pw); } catch (x) { setErr(x.message); setPw(''); setBusy(false); }
   };
   const off = st.problem === 'library';
-  return html`<div class="gate"><form class="card" onSubmit=${go}><h1>Maruti Costing</h1><p class="mut" style="margin-top:.25rem">New version, on trial</p>
+  return html`<div class="gate"><form class="card" onSubmit=${go}><h1>Maruti Costing</h1>${!Store.seenMain() && html`<p class="mut" style="margin-top:.25rem">New version</p>`}
     ${st.byeReason === 'idle' && html`<div class="note" style="margin-top:1rem;padding-right:.875rem"><span>You were logged out after 5 minutes without use.${Store.asleep() ? ' Your practice copy is still open. Log in again in this tab to go on with it.' : drafts.size ? ' Your unsaved work is still here. Log in again in this tab to continue.' : ''}</span></div>`}
     ${off && html`<div class="note bad" style="margin-top:1rem;padding-right:.875rem"><span>The login service did not load. Check the internet and reload the page.</span></div>`}
     <label>Email<input class="inp" type="email" autocomplete="username" value=${email} disabled=${busy || off} onInput=${(e) => { setEmail(e.target.value); setErr(''); }} /></label>
@@ -4468,7 +4850,7 @@ function Broken({ children }) { // a fault on one page shows a message, never a 
 
 function Frame({ st }) {
   switchDrafts(setOf(st)); // the unsaved work of this set of data, before any page reads it
-  const route = useRoute(), sub = route.page === 'pack' ? route.id + route.part : ['many', 'rules', 'doubles', 'backup'].includes(route.id) ? route.id : ''; // a page of its own under the same menu entry
+  const route = useRoute(), sub = route.page === 'pack' ? route.id + route.part : ['many', 'rules', 'doubles', 'backup', 'switch'].includes(route.id) ? route.id : ''; // a page of its own under the same menu entry
   const [mode, setMode] = useKept('freight', 'local');
   const [, tick] = useState(0), [leaving, setLeaving] = useState('');
   useEffect(() => { const f = () => tick((n) => n + 1); draftWatch.add(f); f(); return () => draftWatch.delete(f); }, []);
@@ -4492,7 +4874,7 @@ function Frame({ st }) {
   const input = st.data, c = useMemo(() => Costing.create(input), [input]);
   // The checks run again after every change of the data. The red number in the menu counts the lines under "Fix first".
   const checks = useMemo(() => Checks.run(c, checkOptions(input, mode)), [c, input, mode]), own = input.checks || {}, red = useMemo(() => Checks.open(checks, own.ok, today(), own.limits).filter((f) => f.level === 'bad').length, [checks, own]);
-  const at = MENU.some((m) => m[0] === route.page) ? route.page : 'packs', edits = st.practice; // editing pages open only in the practice copy
+  const at = MENU.some((m) => m[0] === route.page) ? route.page : 'packs', edits = c.merged; // during the trial, editing pages open only in the practice copy
   const home = () => html`<${AllPacks} c=${c} mode=${mode} setMode=${setMode} />`;
   const page = {
     packs: () => (route.id === 'many' ? html`<${ManyPacks} c=${c} mode=${mode} />` : home()),
@@ -4506,16 +4888,17 @@ function Frame({ st }) {
     whatif: () => html`<${WhatIf} c=${c} input=${input} mode=${mode} setMode=${setMode} />`,
     reports: () => html`<${ReportsPage} c=${c} mode=${mode} setMode=${setMode} />`,
     loading: () => html`<${LoadingPage} c=${c} st=${st} />`,
-    settings: () => (route.id === 'backup' ? html`<${BackupPage} c=${c} st=${st} mode=${mode} />` : html`<${SettingsPage} c=${c} st=${st} mode=${mode} />`),
+    settings: () => (route.id === 'switch' ? html`<${SwitchPage} st=${st} />` : route.id === 'backup' ? html`<${BackupPage} c=${c} st=${st} mode=${mode} />` : html`<${SettingsPage} c=${c} st=${st} mode=${mode} />`),
   }[route.page] || home;
   return html`<div class="shell"><aside class="side"><div class="brand">Maruti Costing</div>
       <nav aria-label="Main menu">${MENU.map(([k, t]) => html`<a key=${k} href=${'#/' + k} aria-current=${at === k ? 'page' : undefined}><${Icon} n=${k} />${t}${k === 'checks' && red > 0 && html`<span class="count" title=${plural(red, 'line') + ' under "Fix first"'}>${red}</span>`}${DRAFT_OF[k] && DRAFT_OF[k].some(hasDraft) && html`<span class="dot" title="Not saved yet"></span>`}</a>`)}</nav>
       <div class="grow"></div>${!st.practice && html`<button type="button" class="copy" onClick=${() => setLeaving('open')}><${Icon} n="practice" />Practice copy</button>`}
-      <div class="foot">${st.practice ? 'Practice copy of ' + (st.sample ? 'the sample data' : 'your data') + '. Nothing you change here is kept.' : st.sample ? 'Sample data. Nothing here is real.' : html`Trial version. Rates come live from the old app.${/github\.io$/.test(location.hostname) && html` <a href="maruti_costing.html" target="_blank" rel="noopener" style="text-decoration:underline">Open the old app</a>`}<br /><b>${st.user.email}</b>`}</div>
+      <div class="foot">${st.practice ? 'Practice copy of ' + (st.sample ? 'the sample data' : 'your data') + '. Nothing you change here is kept.' : st.sample ? 'Sample data. Nothing here is real.' : st.main ? html`Main app since ${dayText(st.data.state.since)}. Everything you save here counts.<br /><b>${st.user.email}</b>` : html`Trial version. Rates come live from the old app.${/github\.io$/.test(location.hostname) && html` <a href="maruti_costing.html" target="_blank" rel="noopener" style="text-decoration:underline">Open the old app</a>`}<br /><b>${st.user.email}</b>`}</div>
       ${st.practice ? html`<button type="button" class="out" onClick=${closeCopy}>Close practice copy</button>` : !st.only && html`<button type="button" class="out" onClick=${leave}>${st.sample ? 'Close sample' : 'Log out'}</button>`}</aside>
     <main>
       ${st.offline && !st.practice && html`<div class="note warn" role="status"><span><strong>No internet.</strong> The figures are as of ${st.seenAt ? st.seenAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : 'the last update'}. Saving is not possible until it is back.${Date.now() - st.offlineSince > 40000 ? ' If your internet is working, reload the page. Your unsaved work is kept.' : ''}</span>${Date.now() - st.offlineSince > 40000 && html`<button type="button" class="btn" onClick=${() => location.reload()}>Reload</button>`}</div>`}
-      ${st.guard === 'open' && html`<div class="note bad"><span><strong>Safety lock is missing.</strong> This login can also change the old app's data. Use the new app's login, or put the new database rules in place.</span></div>`}
+      ${st.guard === 'open' && html`<div class="note bad"><span>${st.main ? html`<strong>The database rules of the switch are not in place.</strong> The old app works again, and knows nothing of what you save here.` : html`<strong>Safety lock is missing.</strong> This login can also change the old app's data. Use the new app's login, or put the new database rules in place.`}</span></div>`}
+      ${st.wasMain && !st.main && html`<div class="note bad"><span><strong>The state before the switch of ${dayText(st.wasMain)}.</strong> The database rules of the trial are in place again, so you see the data of the old app. What was saved here after that day is kept, but not shown.</span></div>`}
       ${st.practice && (st.off || []).length > 0 && html`<div class="note warn"><span>${plural(st.off.length, 'pack shows', 'packs show')} another cost in this practice copy than in your real data: ${listed(st.off.slice(0, 3).map((i) => (c.getPack(i) ? packLabel(c, c.getPack(i)) : 'a removed pack')))}. Please tell Claude.</span></div>`}
       <${Broken} key=${setOf(st) + route.page + sub}>${page()}<//></main>
       <${Alerts} c=${c} st=${st} all=${checks} mode=${mode} on=${route.page === 'checks'} />
@@ -4529,6 +4912,7 @@ function App() {
   // The extra redraw is needed: the login answer can arrive before this starts watching, and would then never be shown.
   useEffect(() => { const stop = Store.watch(redraw); redraw(); return stop; }, []);
   const st = Store.get();
+  useEffect(() => { if (!st.only) document.title = st.main || Store.seenMain() ? 'Maruti Costing' : 'Maruti Costing (new)'; }, [st.main, st.stage]);
   const out = html`<button type="button" class="btn" onClick=${() => Store.logout()}>Log out</button>`, again = html`<button type="button" class="btn pri" onClick=${() => location.reload()}>Reload the page</button>`;
   return html`${st.stage === 'start' ? html`<${Waiting} title="Maruti Costing" text="Checking the login\u2026" />`
     : st.stage === 'login' ? html`<${Login} st=${st} />`
@@ -4543,7 +4927,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest && e.target.closest('a[href^="#/"]');
   if (a && !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); location.hash = a.getAttribute('href'); }
 });
-window.addEventListener('beforeunload', (e) => { const st = Store.get(); if (!st.sample && (drafts.size || Store.asleep() || (st.practice && (st.data.log || []).length))) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', (e) => { const st = Store.get(); if (!st.sample && (drafts.size || st.copying || Store.asleep() || (st.practice && (st.data.log || []).length))) { e.preventDefault(); e.returnValue = ''; } });
 render(html`<${App} />`, document.getElementById('app'));
 Store.start();
 </script>
