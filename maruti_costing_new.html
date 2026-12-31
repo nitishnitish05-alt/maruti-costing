@@ -21,6 +21,9 @@
   Version 8, 31 Dec 2026: page "Reports" (a list for distributors, a list of costs and profits) and page "Backup" (backup file, tables for Excel,
                           what is different from an earlier state, and in the practice copy bringing it back).
   Version 9, 31 Dec 2026: the switch to this app (Settings), real saving after it, daily copies, and sending to the Loading app.
+  Version 10, 31 Dec 2026: corrections after a third-party review. A form that is saved late writes only what was typed, and asks when the same figure was changed
+                           elsewhere. Loading: nothing is ticked by the app, and a question lists every SKU before it is sent. A toy without a rate, a blank freight,
+                           figures below zero and overheads of 0 count as missing. The switch is open.
   Parts: 1 calculations, 1b changes, 1c double ingredients, 1d checks, 1e Loading app, 1f files, 1g backup, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 7a-7d packing and editors,
          7e checks, 7f double ingredients, 7g Loading app, 7h reports, 7i backup, 7j switch, 8 recipe sheets, 9 frame.
 -->
@@ -318,6 +321,8 @@ fieldset.lock.stack{display:flex}
 .toast button{border:0;background:none;color:inherit;font-weight:600;cursor:pointer}
 dialog{border:1px solid var(--line);border-radius:.75rem;background:var(--card);color:var(--ink);padding:1.25rem;width:min(27rem,calc(100vw - 2rem))}
 dialog::backdrop{background:rgba(10,18,34,.5)}
+dialog.wide{width:min(44rem,calc(100vw - 2rem))}
+dialog .long{max-height:min(26rem,50vh);overflow-y:auto}
 
 /* ---------- small screens ---------- */
 @media (max-width:899px){
@@ -469,6 +474,7 @@ const Costing = (function () {
 
   /* ---------- marks: how a recipe or a pack looks now, stored to notice a later change in the old app ---------- */
   const recipeMark = (outKg, bom) => JSON.stringify([num(outKg), list(bom).map((l) => [l.type, l.refId, num(l.qtyKg)])]);
+  const noToyRate = (v) => { const l = list(v.toys); return l.some((t) => num(t.qty) > 0 && !(num(t.rate) > 0)) && (l.some((t) => num(t.qty) > 0 && num(t.rate) > 0) || !(num(v.toyCostPerPouch) > 0)); }; // a toy with a quantity, whose cost is not known
   const packMark = (v) => (v.packingType === 'box' ? 'box ' + num((v.carton || {}).pouchesPerCarton) : 'bag ' + num((v.primaryBag || {}).pouchesPerBag) + 'x' + num((v.masterBag || {}).primaryBagsPerMaster));
   const kgOf = (n) => Number(num(n).toFixed(3)) + ' kg';
   const markOf = (r) => recipeMark(r.batchOutputKg === undefined ? r.outputKg : r.batchOutputKg, r.was || r.bom); // was: see join
@@ -616,6 +622,7 @@ const Costing = (function () {
       }
       const rate = num(newRates[r.id] === undefined ? r.currentRate : newRates[r.id]);
       if (!(rate > 0) && !zeroRateOk[r.id]) return { name: r.name, cost: null, gst: null, faults: [{ text: r.name + ' has no rate', go: '#/ingredients/' + r.id }] };
+      if (num(r.taxPct) < 0) return { name: r.name, cost: null, gst: null, faults: [{ text: 'The GST of ' + r.name + ' is below zero', go: '#/ingredients/' + r.id }] };
       return { name: r.name, cost: rate, gst: (rate * num(r.taxPct)) / 100, faults: [] };
     }
 
@@ -679,7 +686,8 @@ const Costing = (function () {
     }
 
     /* ----- things that do not stop the sum but can make it wrong ----- */
-    const works0 = overhead && !['labourPerKg', 'boilerFuelPerKg', 'electricityPerKg', 'indirectPerKg'].some((k) => num(overhead[k]) > 0);
+    const WORKS = { ...(set.labour === 'pack' ? {} : { labourPerKg: 'Labour' }), boilerFuelPerKg: 'Boiler and fuel', electricityPerKg: 'Electricity', indirectPerKg: 'Indirect' }; // the overheads that count
+    const works0 = overhead && !Object.keys(WORKS).some((k) => num(overhead[k]));
     const wasChanged = (mark, outKg, bom) => !!mark && mark !== recipeMark(outKg, bom);
     // The old app's sub-recipe that this one was copied from, if it was changed there later.
     function changedOriginal(s) {
@@ -722,11 +730,13 @@ const Costing = (function () {
     /* ----- overheads for one kg ----- */
     function works(prod) {
       if (!overhead) return { perKg: null, faults: [{ text: merged ? 'The overheads are missing' : 'The overheads record is missing in the old app', go: '#/settings' }] };
-      const labour = num(overhead.labourPerKg), fuel = num(overhead.boilerFuelPerKg), power = num(overhead.electricityPerKg), indirect = num(overhead.indirectPerKg);
+      const labour = num(overhead.labourPerKg), fuel = num(overhead.boilerFuelPerKg), power = num(overhead.electricityPerKg), indirect = num(overhead.indirectPerKg), less = Object.keys(WORKS).filter((k) => num(overhead[k]) < 0);
+      if (less.length) return { perKg: null, faults: less.map((k) => ({ text: WORKS[k] + ' per kg in the overheads is below zero', go: '#/settings' })) };
+      if (works0) return { perKg: null, faults: [{ text: 'All overheads are \u20B90', go: '#/settings' }] };
       if (set.labour !== 'pack') return { perKg: labour + fuel + power + indirect, making: null, other: null, faults: [] };
       const snack = prod.category === 'snacks', wage = snack ? set.snackWage : set.karigar;
       const other = fuel + power + indirect;
-      if (isBlank(wage)) return { perKg: null, faults: [{ text: (snack ? 'Snack wages' : 'The karigar rate') + ' per kg is blank in Settings', go: '#/settings' }] };
+      if (isBlank(wage) || num(wage) < 0) return { perKg: null, faults: [{ text: (snack ? 'Snack wages' : 'The karigar rate') + ' per kg ' + (isBlank(wage) ? 'is blank' : 'is below zero') + ' in Settings', go: '#/settings' }] };
       return { perKg: other + num(wage), making: num(wage), other, faults: [] };
     }
 
@@ -761,14 +771,14 @@ const Costing = (function () {
       const x = X.get(id) || {}, prod = P.get(v.productId), go = '#/pack/' + id;
       const mark = packMark(v), none = {}; // "this pack has no ..." counts only while the pack is still packed the same way
       for (const k of Object.keys(x.none || {})) if (x.none[k] === mark) none[k] = true;
-      const faults = [], notes = [], bad = (text, ask) => faults.push({ text, go, ask });
+      const faults = [], notes = [], lacks = new Set(), bad = (text, ask) => faults.push({ text, go, ask }); // lacks: 'toys' or 'freight', when that line of the cost cannot be worked out
       const box = v.packingType === 'box', pb = v.primaryBag || {}, mb = v.masterBag || {}, ct = v.carton || {};
 
       // How many pouches and how much product.
       const perInner = box ? 0 : num(pb.pouchesPerBag), innerBags = box ? 0 : num(mb.primaryBagsPerMaster);
       const pouches = box ? num(ct.pouchesPerCarton) : perInner * innerBags;
       const fillKg = num(v.fillWeightG) / 1000, kg = fillKg * pouches;
-      if (!(pouches > 0)) bad('Pouch count is blank');
+      if (!(pouches > 0) || perInner < 0 || innerBags < 0) bad(perInner < 0 || innerBags < 0 || pouches < 0 ? 'Pouch count is below zero' : 'Pouch count is blank');
       if (!(fillKg > 0)) bad('Fill weight is blank');
 
       // Product and overheads.
@@ -805,14 +815,17 @@ const Costing = (function () {
         packingGst = pm.inner.gst === pm.outer.gst ? packCost * (pm.outer.gst / 100) : (pm.inner.rate * innerBags * pm.inner.gst + pm.outer.rate * pm.outer.gst) / 100;
       }
       const lost = Object.values(pm).filter((s) => s.lost).length > 0;
+      for (const s of Object.values(pm)) if (s.rate < 0 || s.gst < 0) bad({ film: 'Laminate', inner: 'Inner bag', outer: 'Bori or outer bag', carton: 'Carton' }[s.slot] + (s.rate < 0 ? ' has a rate below zero' : ' has a GST below zero'));
 
       // Toys.
       const toys = toysOf(v, pouches), toyGst = percent(set.toyGst, 100);
       if (toys > 0 && isBlank(set.toyGst)) notes.push('GST on toys is not entered in Settings, so it is counted as 0%.');
-      if (list(v.toys).some((t) => num(t.qty) > 0 && !(num(t.rate) > 0))) notes.push('A toy has a quantity but no rate, so it is counted as \u20B90.');
+      if (list(v.toys).some((t) => num(t.qty) < 0 || num(t.rate) < 0) || num(v.toyCostPerPouch) < 0) { lacks.add('toys'); bad('A toy has a figure below zero'); }
+      else if (noToyRate(v) && !none.toys) { lacks.add('toys'); bad('A toy has a quantity but no rate', 'toys'); }
 
       // Freight.
-      const freightTyped = num(mode === 'out' ? v.freightOutstation : v.freightLocal);
+      const freightThere = mode === 'out' ? v.freightOutstation : v.freightLocal, freightTyped = num(freightThere);
+      if (freightTyped < 0 || (merged && isBlank(freightThere))) { lacks.add('freight'); bad(freightTyped < 0 ? 'Freight is below zero' : 'Freight is blank'); }
       const freight = Math.max(0, (merged ? freightTyped : freightOf(v, mode)) + num(what.freight));
       if (!merged && !(freightTyped > 0)) notes.push('Freight is blank, so \u20B9' + (mode === 'out' ? 60 : 40) + ' is used, as in the old app.');
       const freightGst = percent(mode === 'out' ? set.freightGstOut : set.freightGstLocal, 100);
@@ -824,6 +837,7 @@ const Costing = (function () {
         if (isBlank(x.wage)) bad('Packing wage is not entered for this pack', 'wage');
         else if (x.wageFor !== mark) bad('The pack was changed after its packing wage was entered, so the wage must be checked', 'wage');
         wage = num(x.wage);
+        if (wage < 0) bad('Packing wage is below zero', 'wage');
       }
 
       // The total is added up in the same order as the old app, so with the new fields blank the two agree exactly.
@@ -834,12 +848,13 @@ const Costing = (function () {
 
       const mrp = num(v.sellingPricePerUnit), scheme = num(what.scheme) ? Math.max(0, num(v.scheme) + num(what.scheme)) : num(v.scheme);
       const S1 = mrp - scheme;
-      if (!(mrp > 0)) bad('Selling price is blank');
+      if (num(v.scheme) < 0) bad('Scheme is below zero');
+      if (!(mrp > 0)) bad(mrp < 0 ? 'Selling price is below zero' : 'Selling price is blank');
       else if (!(S1 > 0)) bad('The scheme is more than the selling price');
       const ok = !faults.length;
 
       const res = {
-        id, ok, costOk, faults: unique(faults), alerts: [...(prod ? alertsOf(prod.id) : []), ...(lost ? [{ text: 'A packing type of this pack is no longer in the packing list, so the pack\u2019s own rate is used', go: '#/packing' }] : [])], gstNotChecked: prod ? gstNotChecked(prod.id) : [], notes, none, noFilm, box, perInner, innerBags, pouches, kg, fillKg, mode,
+        id, ok, costOk, faults: unique(faults), alerts: [...(prod ? alertsOf(prod.id) : []), ...(lost ? [{ text: 'A packing type of this pack is no longer in the packing list, so the pack\u2019s own rate is used', go: '#/packing' }] : [])], gstNotChecked: prod ? gstNotChecked(prod.id) : [], notes, none, lacks, noFilm, box, perInner, innerBags, pouches, kg, fillKg, mode,
         product: p, works: w, film, packing: packCost, pm, toys, freight, wage, cost, credit, price: mrp, scheme, net: null, gstOut: null, profit: null, profitPct: null, netGst: null, claim: null, without: null, onlyWithGst: false,
         creditParts: costOk ? { product: p.gstPerKg * kg, film: filmGst * pouches, packing: packingGst, toys: (toys * (toyGst || 0)) / 100, freight: (freight * (freightGst || 0)) / 100 } : null,
         // Selling price (GST inside) that leaves m% profit on cost. With safe = true it leaves that much even if the GST to claim never comes back.
@@ -968,6 +983,8 @@ const Costing = (function () {
    move  { list, id, name, from: { field: old }, to: { field: new } }     a field can be a path: 'laminate.sizeDesc'
          { list, id, name, add: record }                                  a new record
          push: { field, value } adds a line to a history, pull: { field, value } takes that line out again
+         back: [ ... ]                                   only with add: the record comes from a backup file into a database that does not have it, so it comes back
+                                                         as it was, with its old faults. The list names its references that led nowhere then already (see loose)
    lists rms, subs, products, packs, packExtras   records with an id
          mats, links                              packing types, and which type each pack uses
          doubles                                  which ingredient stands for a double entry: { to: id, rate: the rate of the double entry on that day }
@@ -989,6 +1006,8 @@ const Changes = (function () {
   const same = (a, b) => JSON.stringify(tidyUp(a)) === JSON.stringify(tidyUp(b));
   const get = (rec, path) => path.split('.').reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), rec);
   const put = (rec, path, value) => { const [k, ...rest] = path.split('.'); return { ...(rec || {}), [k]: rest.length ? put((rec || {})[k], rest.join('.'), value) : value }; };
+
+  const without = (rec, k) => { const { [k]: gone, ...rest } = rec || {}; return rest; }; // for SKUs of the Loading app: a field that was not there before is taken out again, not left empty
 
   /* ---------- finding and replacing one record in the data. The data itself is never altered, a new copy is returned ---------- */
   const BOX = { mats: ['packing', 'items'], links: ['packing', 'links'], doubles: ['doubles', 'links'], sent: ['loading', 'sent'], skip: ['loading', 'skip'] };
@@ -1017,9 +1036,9 @@ const Changes = (function () {
       }
       if (check) for (const k of Object.keys(m.from || {})) if (!same(get(now, k), m.from[k])) throw clash(m, k, get(now, k));
       let rec = now || {};
-      for (const k of Object.keys(m.to || {})) rec = put(rec, k, m.to[k]);
+      for (const k of Object.keys(m.to || {})) rec = m.list === 'skus' && m.to[k] === null ? without(rec, k) : put(rec, k, m.to[k]);
       if (m.push) rec = put(rec, m.push.field, [...list(get(rec, m.push.field)), m.push.value]);
-      if (m.pull) { const l = [...list(get(rec, m.pull.field))], i = l.map((x) => same(x, m.pull.value)).lastIndexOf(true); if (i >= 0) l.splice(i, 1); rec = put(rec, m.pull.field, l); }
+      if (m.pull) { const l = [...list(get(rec, m.pull.field))], i = l.map((x) => same(x, m.pull.value)).lastIndexOf(true); if (i >= 0) l.splice(i, 1); rec = m.list === 'skus' && !l.length ? without(rec, m.pull.field) : put(rec, m.pull.field, l); }
       data = replace(data, m.list, m.id, rec);
     }
     return data;
@@ -1037,7 +1056,7 @@ const Changes = (function () {
     for (const m of reverse(moves)) { try { apply(data, [m], true); can.push(m); } catch (e) { later.push(m); } }
     return { can, later };
   }
-  // References that lead nowhere: an item of a recipe, the product of a pack or the type of a pack that is no longer there. key -> reason in words
+  // References that lead nowhere: an item of a recipe, the product of a pack or the type of a pack that is no longer there. Also sub-recipes that contain each other. key -> reason in words
   function loose(d) {
     const out = new Map(), there = (l) => new Map(list(l).filter((x) => !x.removed).map((x) => [x.id, x]));
     const rms = there(d.rms), subs = there([...list(d.newSubs), ...list(d.subs)]), products = there(d.products), { items = {}, links = {} } = d.packing || {};
@@ -1047,6 +1066,12 @@ const Changes = (function () {
       const name = (products.get(v.productId) || {}).name || v.productName || 'A pack';
       if (!products.has(v.productId)) note(v.id + '>' + v.productId, name + ' \u20B9' + num(v.mrp), v.productName || 'its product');
       for (const slot of v.packingType === 'box' ? ['film', 'carton'] : ['film', 'inner', 'outer']) { const id = (links[v.id] || {})[slot]; if (id && id !== 'none' && (!items[id] || items[id].removed)) note(v.id + '>' + id, name + ' \u20B9' + num(v.mrp), (items[id] || {}).name || 'a packing type'); }
+    }
+    // A sub-recipe that contains itself, directly or through others. The forms do not offer that, but an undo could bring it about.
+    for (const s of subs.values()) {
+      const seen = new Set(), todo = [s.id]; let round = false;
+      while (todo.length && !round) for (const l of list((subs.get(todo.pop()) || {}).bom)) if (l.type === 'sub') { if (l.refId === s.id) round = true; else if (!seen.has(l.refId)) { seen.add(l.refId); todo.push(l.refId); } }
+      if (round) out.set('circle ' + s.id, '\u201c' + s.name + '\u201d would contain itself then, through another sub-recipe. Change that first.');
     }
     // A double entry that points to the other one while that one points back: then neither would be there.
     const dl = (d.doubles || {}).links || {}, nameOf = (id) => (list(d.rms).find((r) => r.id === id) || {}).name || 'An ingredient';
@@ -1066,9 +1091,9 @@ const Changes = (function () {
   }
   // Makes the moves, or throws with the reason why that is not possible.
   function make(data, moves) {
-    const next = apply(data, moves, true), was = loose(data);
-    for (const [key, text] of loose(next)) if (!was.has(key)) throw Object.assign(new Error(text), { code: 'used' });
-    for (const m of moves) { const text = badRecipe(m.list, find(data, m.list, m.id), find(next, m.list, m.id)); if (text) throw Object.assign(new Error(text), { code: 'recipe' }); }
+    const next = apply(data, moves, true), was = loose(data), known = new Set(moves.flatMap((m) => (m.add && m.back) || []));
+    for (const [key, text] of loose(next)) if (!was.has(key) && !known.has(key)) throw Object.assign(new Error(text), { code: 'used' });
+    for (const m of moves) { if (m.add && m.back) continue; const text = badRecipe(m.list, find(data, m.list, m.id), find(next, m.list, m.id)); if (text) throw Object.assign(new Error(text), { code: 'recipe' }); }
     return next;
   }
   // Which entries of the list of changes are undone at the moment? An undo is an entry too, so it can be undone itself.
@@ -1112,13 +1137,14 @@ const Changes = (function () {
   function merge(d) {
     const { joined, ...j } = Costing.join(d), bare = ({ was, ...rest }) => rest, own = new Map(list(j.newRecipes).filter((r) => r.use).map((r) => [r.id, r]));
     const clean = ({ rev, saveId, updatedBy, updatedAt, copyOf, mark, was, ...rest }) => rest;
+    const noToy = new Map(list(d.packExtras).filter((x) => (x.none || {}).toys).map((x) => [x.id, x.none.toys])), bareToys = (v) => (noToy.has(v.id) && noToy.get(v.id) === Costing.packMark(v) ? { ...v, toys: list(v.toys).map((t) => (num(t.rate) > 0 ? t : { ...t, qty: 0 })) } : v); // "This pack has no toy" was confirmed
     return {
       ...j, merged: true, log: [], newRecipes: [], newSubs: [], doubles: { ...(d.doubles || {}), links: {} },
       rms: joined ? list(d.rms).map((r) => (joined.has(r.id) ? { ...r, removed: true } : r)) : d.rms,
       subs: [...list(j.subs).map(bare), ...list(j.newSubs).map(clean)],
       products: list(j.products).map(bare).map((p) => { const r = own.get(p.id); return r ? { ...p, bom: r.bom, batchOutputKg: r.batchOutputKg } : p; }),
       // A blank freight counts as 40 or 60 in the old app. From here on freight counts exactly as typed, so these figures are written in.
-      packs: list(d.packs).map((v) => { const l = num(v.freightLocal) || 40, o = num(v.freightOutstation || 60); return l === v.freightLocal && o === v.freightOutstation ? v : { ...v, freightLocal: l, freightOutstation: o }; }),
+      packs: list(d.packs).map(bareToys).map((v) => { const l = num(v.freightLocal) || 40, o = num(v.freightOutstation || 60); return l === v.freightLocal && o === v.freightOutstation ? v : { ...v, freightLocal: l, freightOutstation: o }; }),
     };
   }
   // Do all packs cost and earn the same in both sets of data?
@@ -1433,7 +1459,6 @@ const Checks = (function () {
       miss.get(k).packs.push(x.v.id);
     }
     for (const [k, m] of miss) add('missing', 'bad', k, { ...m, value: k });
-    if (c.noOverheads) add('missing', 'bad', 'works', { text: 'All overheads are 0', go: '#/settings', packs: known.map((x) => x.v.id), value: '0' });
     const gst = c.rms.filter((r) => c.check(r) === 'gst' && using(r.id).length);
     if (gst.length) add('gst', 'warn', 'gst', { items: gst.map((r) => r.name).sort(), go: '#/ingredients', packs: [...new Set(gst.flatMap((r) => using(r.id)))], value: gst.map((r) => r.id).sort().join() });
 
@@ -1815,18 +1840,23 @@ const Backup = (function () {
     const dated = (l, id, name, from, to) => { const f = l === 'rms' ? 'currentRate' : l === 'mats' ? 'rate' : '', m = diff(l, id, name, from, to); return m && f && num((m.to || {})[f]) > 0 ? { ...m, push: { field: 'rateHistory', value: { rate: num(m.to[f]), date: today } } } : m; };
     // An entry without a row that can be shown is left out.
     const put = (l, id, name, state, rows, moves, stop = '') => { const m = moves.filter(Boolean); if (m.length && (rows.length || state !== 'changed')) out.push({ key: l + ' ' + id, list: l, id, name, state, rows, moves: m, stop }); };
+    // A record that the database does not have at all, as after a loss: it comes back exactly as it was, also with an old fault in its recipe or a reference to
+    // something that was deleted long ago. The checks name these afterwards. "back" tells that to Changes.make.
+    const open = [...Changes.loose(a).keys()], asItWas = (id) => open.filter((k) => k.startsWith(id + '>') || k === 'circle ' + id);
     const both = (l, x, y, nameOf, more) => {
       const there = (r) => new Map(r.filter((k) => !k.removed).map((k) => [k.id, k])), A = there(x), B = there(y), stored = new Map(y.map((k) => [k.id, k]));
       for (const id of new Set([...A.keys(), ...B.keys()])) {
         const p = A.get(id), q = B.get(id), was = stored.get(id), name = nameOf(p || q, p ? a : b), extra = more ? more(p || q, name) : { rows: [], moves: [] };
         if (!p) { if (!unknown) put(l, id, name, 'new', [], [diff(l, id, name, q, { removed: true })]); continue; }
-        if (!q) { const { rev, saveId, updatedBy, updatedAt, removed, ...rec } = p; put(l, id, name, 'gone', [], [was ? dated(l, id, name, was, { ...differences(l, p, was).to, removed: null }) : { list: l, id, name, add: rec }, ...extra.moves], badRecipe(l, null, p)); continue; }
+        if (!q) { const { rev, saveId, updatedBy, updatedAt, removed, id: own, ...rec } = p; put(l, id, name, 'gone', [], [was ? dated(l, id, name, was, { ...differences(l, p, was).to, removed: null }) : { list: l, id, name, add: rec, back: asItWas(id) }, ...extra.moves], was ? badRecipe(l, was, p) : ''); continue; }
         const d = differences(l, p, q);
         put(l, id, name, 'changed', [...d.rows, ...extra.rows], [Object.keys(d.to).length ? dated(l, id, name, q, d.to) : null, ...extra.moves], 'bom' in d.to || OUT[l] in d.to ? badRecipe(l, q, p) : '');
       }
     };
     const named = (r) => r.name, types = (d) => Object.entries((d.packing || {}).items || {}).map(([id, m]) => ({ ...m, id })), packName = (v, d) => ((list(d.products).find((p) => p.id === v.productId) || {}).name || v.productName || 'Unknown product') + ' \u20B9' + num(v.mrp);
-    both('rms', list(a.rms), list(b.rms), named);
+    // "Free" and "0% GST is right" stand in the settings, but belong to the ingredient. They go back together with it.
+    const marked = (d, f, id) => !!((d.settings || {})[f] || {})[id];
+    both('rms', list(a.rms), list(b.rms), named, (r) => { const off = ['zeroRateOk', 'zeroGstOk'].filter((f) => marked(a, f, r.id) !== marked(b, f, r.id)), of = (d) => Object.fromEntries(off.map((f) => [f + '.' + r.id, marked(d, f, r.id) || null])); return { rows: off.map((f) => ({ f, then: marked(a, f, r.id), now: marked(b, f, r.id) })), moves: off.length ? [diff('settings', 'main', 'Settings', of(b), of(a))] : [] }; });
     both('mats', types(a), types(b), named);
     both('subs', list(a.subs), list(b.subs), named);
     both('products', list(a.products), list(b.products), named);
@@ -2233,6 +2263,7 @@ const Store = (function () {
     if (n !== asked) return; // this answer is about an earlier login
     guarding = null;
     if (state.user) set({ guard });
+    if (guard === 'locked' && state.main) afterwards();
   }
 
   /* ---------- saving ---------- */
@@ -2240,7 +2271,7 @@ const Store = (function () {
   const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
   const clean = (x) => JSON.parse(JSON.stringify(x));
   const fail = (code, text, more) => Object.assign(new Error(text), { code, ...more });
-  const OURS = ['changed', 'late', 'offline', 'used', 'recipe', 'newer', 'empty', 'switched', 'big']; // messages of this app, shown as they are
+  const OURS = ['changed', 'open', 'late', 'offline', 'used', 'recipe', 'newer', 'empty', 'switched', 'big']; // messages of this app, shown as they are
   // Runs a save in one step, all of it or nothing, with everything that can go wrong on the way: no answer, an answer that got lost, no internet, refused.
   // body(t, saveId, again) reads and writes. again = an earlier try may have gone through, only its answer got lost. shown() waits until the lists on the screen have it.
   const online = () => { if (navigator.onLine === false) throw fail('offline', 'No internet. Nothing was saved.'); };
@@ -2326,12 +2357,19 @@ const Store = (function () {
   const newId = (list) => (state.sample || state.practice || state.main || !NEW[list] ? random('x', 12) : db.collection(NEW[list]).doc().id);
   const newType = () => random('m', 7); // the id of a packing type. Short, because it stands in the record once for every pack
 
+  // The main app saves only when this login cannot change the lists of the old app. Otherwise the rules of the switch are not in place, and both apps would save side by side.
+  async function onlyLocked() {
+    if (state.guard === null) await checkGuard();
+    if (state.guard === 'open') throw fail('open', 'Not saved. This login can also change the data of the old app, so the rules of the switch are not in place. Log in with the login of this app, or publish those rules again.');
+  }
+
   /* ---------- saving in the main app ----------
      work(data) makes the new data from the newest ones, or throws the reason why that is not possible. Only the records that differ are written, all in one step.
      "state" carries a number that goes up with every save. If it is another one in the database than here, somebody else has just saved: then the app waits
      for those changes and works it out once more. So nothing is ever worked out from old data, and no change of another window gets lost.
      After a break of the line the lists come back one after the other. Until all of them are there, nothing is worked out. */
   async function saveMain(work, entry, quiet) {
+    await onlyLocked();
     const e = entry && stamp(entry), body = e ? JSON.stringify(e) : '';
     if (body.length > 300000 && new TextEncoder().encode(body).length > 900000) throw fail('big', 'This is too much for one step. Do it in two parts.');
     for (let turn = 0; turn < 8; turn++) {
@@ -2441,6 +2479,7 @@ const Store = (function () {
   }
   // Sends for real: first into the SKU list of the Loading app, on its newest state and in one step. Then the change and the notes are saved here.
   async function send(entry) {
+    await onlyLocked();
     const there = entry.moves.filter((m) => m.list === 'skus'), here = entry.moves.filter((m) => m.list !== 'skus');
     Changes.make(real(), here); // if that is not possible, nothing is sent
     await inOneStep(async (t, saveId, again) => {
@@ -2475,7 +2514,7 @@ const Store = (function () {
   function pieces(text) { const out = []; for (let at = 0; at < text.length;) { let end = Math.min(at + PIECE, text.length); if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--; out.push(text.slice(at, end)); at = end; } return out; }
   let busyAfter = false;
   async function afterwards() { // small jobs after the login and after a break
-    if (busyAfter || !state.main || state.sample || state.stage !== 'ready') return;
+    if (busyAfter || !state.main || state.sample || state.stage !== 'ready' || state.guard !== 'locked') return; // only when the lock was checked
     busyAfter = true;
     try { await noteLater(); await dailyCopy(); } catch (e) { /* the next check of the line tries again */ }
     busyAfter = false;
@@ -2787,6 +2826,62 @@ function useChange() {
   return [go, busy, html`${doubt}${cut && html`<${Pop} title="Not saved: no internet" onClose=${() => setCut(null)}><p>What you typed stays on the screen. Save again when the internet is back.</p><div class="row"><div class="grow"></div><button type="button" class="btn pri" onClick=${again}>Try again</button></div><//>`}`];
 }
 
+/* ---------- a form for a stored record, while the same record may be changed in another window ----------
+   The draft never holds the whole form, only what was typed: own = { field: typed }, from = { field: what stood there when he typed }. Every other field shows what
+   is stored now. So a form that is saved late writes only what was really typed, and never brings an old figure back.
+   first = the whole form when the typing began, to say what has changed since then.
+   sets  = fields that make sense only together, like the lines and the output of a recipe. They count as one.
+   read gives: f = the form as it stands now, clash = typed fields that were changed elsewhere, too, news = other fields that were changed elsewhere,
+               done = everything typed is stored by now (a save went through, only its answer got lost) */
+const Form = (function () {
+  const figure = (v) => (Array.isArray(v) ? v.map(figure) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'refName' && k !== 'every').map(([k, x]) => [k, figure(x)])) : typeof v !== 'string' ? v : typed(v) === '' || Number.isNaN(typed(v)) ? v.trim() : typed(v));
+  const alike = (a, b) => Changes.same(figure(a), figure(b)); // "912." is the same as "912"
+  const withIt = (sets, k) => (sets || []).find((s) => s.includes(k)) || [k];
+  const typedKeys = (draft) => Object.keys(draft.own).filter((k) => k !== 'adding'); // adding = a line below a recipe that was not added yet
+  function read(draft, stored, sets) {
+    if (!draft || !draft.own) return { f: stored, clash: [], news: [], done: false };
+    const { own, from, first } = draft, keys = typedKeys(draft), moved = (k) => !alike(from[k], stored[k]), off = (k) => !alike(own[k], stored[k]);
+    return {
+      f: { ...stored, ...own }, clash: keys.filter((k) => { const s = withIt(sets, k); return s.some(moved) && s.some(off); }),
+      news: Object.keys(stored).filter((k) => !(k in own) && !alike(first[k], stored[k])), done: keys.length > 0 && !keys.some(off) && keys.some(moved),
+    };
+  }
+  function write(draft, stored, next, sets) { // next = the form after a key was pressed. Returns the new draft, or null when nothing is typed any more
+    const now = read(draft, stored, sets).f, own = { ...(draft || {}).own }, from = { ...(draft || {}).from };
+    for (const k of Object.keys(next)) if (!Object.is(next[k], now[k])) { for (const x of withIt(sets, k)) if (!(x in own)) { own[x] = now[x]; from[x] = stored[x]; } own[k] = next[k]; }
+    for (const k of Object.keys(own)) if (k in own && withIt(sets, k).every((x) => Changes.same(own[x], stored[x]))) withIt(sets, k).forEach((x) => { delete own[x]; delete from[x]; });
+    return Object.keys(own).some((k) => k !== 'adding' || unfinished(own[k])) ? { own, from, first: (draft || {}).first || stored } : null;
+  }
+  function drop(draft, keys) { // the stored figures count: what was typed in these fields goes
+    const own = { ...draft.own }, from = { ...draft.from };
+    keys.forEach((k) => { delete own[k]; delete from[k]; });
+    return Object.keys(own).some((k) => k !== 'adding' || unfinished(own[k])) ? { ...draft, own, from } : null;
+  }
+  return { read, write, drop, alike };
+})();
+// What differs between two states of a form, in words: [what, there, here]. names = { field: [label, text(form)] }. The lines of a recipe give one row for each item.
+function formRows(c, names, keys, a, b) {
+  const kg = (l) => new Map(l.map((x) => [x.refId, x])), text = (x) => (x ? (typed(x.qty) > 0 ? kgText(typed(x.qty)) : 'no quantity') : DASH);
+  return keys.flatMap((k) => {
+    if (k !== 'lines') return names[k] ? [[names[k][0], names[k][1](a) || 'none', names[k][1](b) || 'none']] : [];
+    const p = kg(a.lines), q = kg(b.lines);
+    return [...new Set([...p.keys(), ...q.keys()])].map((id) => [nameIn(c, p.get(id) || q.get(id)), text(p.get(id)), text(q.get(id))]);
+  }).filter((x) => x[1] !== x[2]);
+}
+// "Changed in the meantime": says at the top of a form what was changed elsewhere while it stood open.
+const News = ({ rows }) => rows.length > 0 && html`<div class="note warn" role="status"><span><strong>Changed in the meantime:</strong> ${rows.slice(0, 4).map((r) => r[0] + ' ' + r[1] + ' \u2192 ' + r[2]).join(', ')}${rows.length > 4 ? ' and ' + (rows.length - 4) + ' more' : ''}. The form shows it already.</span></div>`;
+// Before a form is saved: were the same fields changed elsewhere, too? Then he decides which ones count.
+// rows = [what, stored now, typed here]. keep() takes the stored ones into the form, save() saves the typed ones. Returns [ask, the question on the screen].
+function useClash({ rows, done, busy, keep, save, drop }) {
+  const [open, setOpen] = useState(false), on = open && rows.length > 0, one = rows.length === 1 && rows[0][1].length < 14 && rows[0][2].length < 14 ? rows[0] : null;
+  useEffect(() => { if (open && !rows.length) setOpen(false); }, [open, rows.length]);
+  useEffect(() => { if (done && !busy) { drop(); say('Already saved.'); } }, [done, busy]);
+  return [() => (rows.length ? setOpen(true) : save()), on && html`<${Pop} title="Changed in the meantime" onClose=${() => setOpen(false)}>
+    ${one ? html`<p>While you were typing, this was changed elsewhere. ${one[0]}: <b class="num">${one[1]}</b> is stored now, you typed <b class="num">${one[2]}</b>. Yours is not saved yet.</p>`
+      : html`<p>While you were typing, the same figures were changed elsewhere. Yours are not saved yet.</p><div class=${rows.length > 10 ? 'long' : ''}><table class="t low flat plain"><thead><tr><th scope="col"><span class="hid">What</span></th><th scope="col" class="r">Stored now</th><th scope="col" class="r">Yours</th></tr></thead><tbody>${rows.map((r, i) => html`<tr key=${i}><th scope="row">${r[0]}</th><td class="r wrap">${r[1]}</td><td class="r wrap"><b>${r[2]}</b></td></tr>`)}</tbody></table></div>`}
+    <div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${() => { setOpen(false); keep(); }}>${one ? 'Keep ' + one[1] : 'Keep what is stored'}</button><button type="button" class="btn pri" onClick=${() => { setOpen(false); save(); }}>${one ? 'Save ' + one[2] : 'Save mine'}</button></div><//>`];
+}
+
 // Inside a preview window the browser does not allow printing or downloads.
 const inPreview = window.self !== window.top;
 const EXCEL = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -2822,6 +2917,8 @@ const Line = ({ label, sub, value, cls = '' }) => html`<div class=${'line ' + cl
 const Num = ({ value, onChange, wrong, low, cls = '', ...rest }) => html`<input type="text" inputmode="decimal" autocomplete="off" class=${'inp n' + (wrong ? ' wrong' : cls && ' ' + cls) + (low ? ' low' : '')} aria-invalid=${wrong ? 'true' : undefined} value=${value} onInput=${(e) => onChange(e.target.value)} ...${rest} />`;
 const Top = ({ title, back, children }) => html`<div class="row" style="min-height:2.5rem">${back && html`<a class="btn low" href=${back} aria-label="Back" title="Back"><${Icon} n="back" /></a>`}<h1>${title}</h1>${Store.get().practice ? html`<${Chip} kind="warn">Practice copy<//>` : Store.get().sample && html`<${Chip} kind="plain">Sample data<//>`}<div class="grow"></div>${children}</div>`;
 const FREIGHT = [['local', 'Local'], ['out', 'Outstation']];
+// How the GST of a pack stands to its profit. The profit is worked out without any GST, so GST to pay is no part of it. GST to claim is counted on in it.
+const gstNote = (x, above = '') => { const w = (below0(x.profit) ? 'loss' : 'profit') + above; return below0(x.netGst) ? 'Approximate. Already counted in the ' + w + ', so do not add it again.' : 'Approximate. Not part of the ' + w + ', so do not deduct it again.'; };
 
 /* ---------- forms: the label stands above the box. "was" shows the stored value while a new one is typed ---------- */
 const Fld = ({ label, value, onChange, was, hint, grow = '1 1 7.5rem', text, wrong, amber, ...rest }) => html`<label class="f" style=${'flex:' + grow}>${label}<input type="text" autocomplete="off" inputmode=${text ? undefined : 'decimal'} class=${'inp' + (text ? '' : ' n') + (wrong ? ' wrong' : was ? ' new' : amber ? ' amber' : '')} aria-label=${label} aria-invalid=${wrong ? 'true' : undefined} value=${value} onInput=${(e) => onChange(e.target.value)} ...${rest} />${was ? html`<span class="num">${was}</span>` : hint && html`<span>${hint}</span>`}</label>`;
@@ -2929,10 +3026,10 @@ function useRateQuestions(l, read, draft, setDraft, save) {
 }
 // The two boxes for one rate, with the name above them.
 function RateCard({ l, r, title, draft, setDraft, read, onRename, busy, children }) {
-  const d = (draft || {})[r.id], i = read.items.find((x) => x.id === r.id) || {}, [name, setName] = useState(null), had = num(d ? d.base.rate : r[RATE_OF[l]]), since = sinceOf(r), set = (patch) => setDraft(typeRate(l, draft || {}, r, patch));
+  const d = (draft || {})[r.id], i = read.items.find((x) => x.id === r.id) || {}, [name, setName] = useState(null), [was, setWas] = useState(''), had = num(d ? d.base.rate : r[RATE_OF[l]]), since = sinceOf(r), set = (patch) => setDraft(typeRate(l, draft || {}, r, patch));
   const bad = name !== null && (!name.trim() || onRename.taken(name));
-  const rename = async () => { if (!bad && (name.trim() === r.name || (await onRename.save(name.trim())))) setName(null); };
-  return html`<section class="card pad">${name === null ? html`<div class="row" style="gap:.625rem"><h2 class="big">${title || r.name}</h2>${d && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div><button type="button" class="link" onClick=${() => setName(r.name)}>Rename</button></div>`
+  const rename = async () => { if (!bad && (name.trim() === r.name || (await onRename.save(name.trim(), was)))) setName(null); }; // was = the name when the box was opened
+  return html`<section class="card pad">${name === null ? html`<div class="row" style="gap:.625rem"><h2 class="big">${title || r.name}</h2>${d && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div><button type="button" class="link" onClick=${() => { setWas(r.name); setName(r.name); }}>Rename</button></div>`
       : html`<div class="row" style="gap:.625rem"><input class=${'inp' + (bad ? ' wrong' : '')} style="flex:1 1 10rem;font-weight:600" aria-label="New name" value=${name} ref=${(e) => { if (e && !e.dataset.on) { e.dataset.on = 1; e.focus(); e.select(); } }} onInput=${(e) => setName(e.target.value)} onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); rename(); } else if (e.key === 'Escape') setName(null); }} /><button type="button" class="btn pri low" disabled=${bad || busy} onClick=${rename}>Save name</button><button type="button" class="btn low" onClick=${() => setName(null)}>Cancel</button>${bad && name.trim() && html`<span class="err">This name is already used.</span>`}</div>`}
     <div class="fs"><${Fld} label=${'Rate without GST, ₹' + perUnit(l, r)} grow="2 1 10.5rem" value=${d ? d.rate : rateText(rateBase(l, r))} placeholder=${had > 0 ? '' : 'No rate yet'} wrong=${i.badRate} onChange=${(v) => set({ rate: v, text: undefined })}
         was=${i.newRate && (had > 0 ? 'Now ' + RS + money(had) + (since ? ', since ' + dateText(since) : '') : 'No rate until now')} hint=${i.badRate ? 'Type the rate' : ''} />
@@ -2997,10 +3094,10 @@ function SearchPick({ id, label, items, empty, onPick, text, onText, chosen = ''
       placeholder=${label} value=${chosen || q} onClick=${(e) => { show(); if (chosen) e.target.select(); }} onBlur=${leave} onInput=${(e) => { setQ(e.target.value); setAt(-1); show(); }} onKeyDown=${key} /></label>
     ${open && html`<div class="choose" id="pick-list" role="listbox" aria-label="Choices" ref=${listRef} onMouseDown=${(e) => e.preventDefault()}>${list.found.map((x, i) => html`<div key=${x.id} id=${'pick-' + i} role="option" aria-selected=${String(i === list.now)} onClick=${() => pick(x)}><span>${x.name}</span><span class="mut num">${x.note}</span></div>`)}${!list.found.length && html`<p class="small mut">${typeof empty === 'function' ? empty(list.q) : empty}</p>`}</div>`}`;
 }
-function Pop({ title, onClose, children }) {
+function Pop({ title, onClose, wide, children }) {
   const ref = useRef();
   useEffect(() => { const d = ref.current; if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }, []);
-  return html`<dialog ref=${ref} aria-label=${title} onClose=${onClose} onClick=${(e) => e.target === ref.current && ref.current.close()}><div class="stack"><h2 class="big">${title}</h2>${children}</div></dialog>`;
+  return html`<dialog class=${wide ? 'wide' : ''} ref=${ref} aria-label=${title} onClose=${onClose} onClick=${(e) => e.target === ref.current && ref.current.close()}><div class="stack"><h2 class="big">${title}</h2>${children}</div></dialog>`;
 }
 // A question before anything is thrown away.
 const Ask = ({ title, text, yes, onYes, onNo }) => html`<${Pop} title=${title} onClose=${onNo}><p>${text}</p><div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${onNo}>Cancel</button><button type="button" class="btn bad" onClick=${onYes}>${yes}</button></div><//>`;
@@ -3066,6 +3163,7 @@ function RecipeEdit({ c, draft, onChange, selfId, preview }) {
 }
 const faultsOf = (draft) => Costing.recipeFaults(draft.lines.map((l) => ({ type: l.type, refId: l.refId, refName: l.refName, qtyKg: typed(l.qty) || 0 })), typed(draft.output) || 0);
 const nameIn = (c, l) => ((l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)) || {}).name || l.refName || l.name;
+const RECIPE_SET = [['lines', 'output']], RECIPE_NAMES = { output: ['Output', (x) => (typed(x.output) > 0 ? kgText(typed(x.output)) : '')] };
 const toLines = (bom) => list(bom).map((l) => ({ type: l.type === 'sub' ? 'sub' : 'rm', refId: l.refId, refName: l.refName || '', qty: show(l.qtyKg) }));
 const toBom = (c, lines) => lines.map((l) => ({ type: l.type, refId: l.refId, refName: ((l.type === 'sub' ? c.getSub(l.refId) : c.getRm(l.refId)) || {}).name || l.refName, qtyKg: typed(l.qty) }));
 const previewOf = (c, draft, selfId, name) => c.preview(draft.lines.map((l) => ({ ...l, qtyKg: typed(l.qty) || 0 })), typed(draft.output) || 0, selfId, name);
@@ -3145,7 +3243,7 @@ function AllPacks({ c, mode, setMode }) {
   return html`<${Top} title="All packs">${f.find}<${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} /><a class="btn" href="#/packs/many">Change many packs</a><//>
     ${missing.length === 1 && html`<div class="note bad"><span><strong>${missing[0].name}</strong>: ${missing[0].x.faults.map((f) => f.text).join('. ')}. Its profit is hidden.</span><a class="btn" href=${'#/pack/' + missing[0].v.id}>Open pack</a></div>`}
     ${missing.length > 1 && html`<div class="note bad"><span><strong>${missing.length} packs have missing data</strong>, so their profit is hidden.</span>${only !== 'missing' && html`<button type="button" class="btn" onClick=${() => showOnly('missing')}>Show them</button>`}</div>`}
-    ${c.noOverheads && html`<div class="note warn"><span><strong>Overheads are ₹0 per kg${inOld(c)}.</strong> If that is not right, every profit here is too high.</span></div>`}
+    ${c.noOverheads && html`<div class="note bad"><span><strong>All overheads are ₹0${inOld(c)}.</strong> No profit is shown until they are entered.</span>${c.merged && html`<a class="btn" href="#/settings">Open Settings</a>`}</div>`}
     ${doubt.length > 0 && only !== 'doubt' && html`<div class="note warn"><span>${doubt.length === 1 ? html`<strong>${doubt[0].name}</strong>: ${doubt[0].x.alerts.map((a) => a.text).join('. ')}.` : html`<strong>${doubt.length} packs need a check.</strong> Their profit is shown, but it may be wrong.`}</span>${doubt.length === 1 ? html`<a class="btn" href=${'#/pack/' + doubt[0].v.id}>Open pack</a>` : html`<button type="button" class="btn" onClick=${() => showOnly('doubt')}>Show them</button>`}</div>`}
     ${gstOpen > 0 && html`<div class="note warn"><span>${plural(gstOpen, 'ingredient in use has', 'ingredients in use have')} 0% GST that nobody has checked yet. The GST to claim or pay can change once they are checked.</span><button type="button" class="btn" onClick=${() => { kept['rm.only'] = true; location.hash = '#/ingredients'; }}>Check them</button></div>`}
     <div class="pills">${pills.map(([k, t, n]) => html`<button type="button" key=${k} class="pill" aria-pressed=${String(only === k)} onClick=${() => setOnly(k)}>${t} <i>${n}</i></button>`)}</div>
@@ -3153,11 +3251,11 @@ function AllPacks({ c, mode, setMode }) {
     <div class="card tbl"><table class="t"><thead><tr><th scope="col" class="first">Pack</th><th scope="col" class="r hide-s">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Profit ₹</th><th scope="col" class="r">Profit %</th><th scope="col" class="r hide-s">GST ₹</th>${!c.merged && html`<th scope="col" class="r hide-s">Old app %</th>`}</tr></thead>
       ${groups.map((g) => html`<tbody key=${g.key}>${g.title && html`<tr class="grp"><th scope="colgroup" colspan="7">${g.title} · ${plural(g.rows.length, 'pack')}</th></tr>`}${g.rows.map(line)}</tbody>`)}
       ${rows.length === 0 && html`<tbody><tr><td colspan="7" class="empty">${all.length ? 'No pack matches.' : 'There are no packs' + inOld(c) + ' yet.'} ${all.length > 0 && html`<button type="button" class="link" onClick=${() => showOnly('all')}>Show all packs</button>`}</td></tr></tbody>`}</table></div>
-    <p class="small mut">Profit is the price without GST, minus the cost. Price is after scheme and includes GST. The GST is approximate and already counted in the profit.${risk > 0 && html` <span class="flag" aria-hidden="true" style="margin-left:.25rem">!</span>means a loss if the GST to claim never comes back.`}</p>`;
+    <p class="small mut">Profit is the price without GST, minus the cost. Price is after scheme and includes GST. The GST is approximate. Do not add it to the profit or deduct it.${risk > 0 && html` <span class="flag" aria-hidden="true" style="margin-left:.25rem">!</span>means a loss if the GST to claim never comes back.`}</p>`;
 }
 
 /* ---------- one pack ---------- */
-const NONE_WORDS = { film: 'laminate', inner: 'inner bag', outer: 'outer bag' };
+const NONE_WORDS = { film: 'laminate', inner: 'inner bag', outer: 'outer bag', toys: 'toy' };
 
 function PackPage({ c, id, mode, setMode }) {
   const v = c.getPack(id);
@@ -3181,11 +3279,10 @@ function PackPage({ c, id, mode, setMode }) {
   return html`<${Top} title=${packName(c, v)} back="#/packs">
       <${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${setMode} />${p && html`<button type="button" class="btn" onClick=${() => setPrinting(true)}>Print recipe</button>`}${c.merged && html`<a class="btn pri" href=${'#/pack/' + id + '/edit'}>Edit pack</a>`}<//>
     ${(mates.length > 1 || pr && pr.usingNew) && html`<div class="row">${mates.length > 1 && html`<div class="pills">${mates.map((k) => html`<a key=${k.id} class="pill" href=${'#/pack/' + k.id} aria-current=${k.id === id ? 'true' : undefined}>${shortName(k)}</a>`)}</div>`}${pr && pr.usingNew && html`<${Chip}>Uses this app's own recipe<//>`}</div>`}
-    ${x.faults.map((f) => html`<div class="note bad" key=${f.text}><span>${f.text}.${NONE_WORDS[f.ask] ? (c.merged ? ' Press \u201cEdit pack\u201d and choose a type. If this pack really has none, confirm it here.' : ' Enter it in the old app, or choose a type from Packing materials. If this pack really has none, confirm it here.') : f.ask === 'wage' ? ' Do that below, under Cost.' : ' Profit is hidden until this is corrected.'}</span>
+    ${x.faults.map((f) => html`<div class="note bad" key=${f.text}><span>${f.text}.${f.ask === 'toys' ? (c.merged ? ' Press \u201cEdit pack\u201d and type its rate.' : ' Enter its rate in the old app.') + ' If this pack has no toy, confirm it here.' : NONE_WORDS[f.ask] ? (c.merged ? ' Press \u201cEdit pack\u201d and choose a type. If this pack really has none, confirm it here.' : ' Enter it in the old app, or choose a type from Packing materials. If this pack really has none, confirm it here.') : f.ask === 'wage' ? ' Do that below, under Cost.' : ' Profit is hidden until this is corrected.'}</span>
       ${f.ask && NONE_WORDS[f.ask] && html`<button type="button" class="btn" disabled=${busy} onClick=${() => setNone(f.ask, true)}>This pack has no ${isBox && f.ask === 'outer' ? 'carton cost' : NONE_WORDS[f.ask]}</button>`}
       ${f.go && f.go !== '#/pack/' + id && html`<a class="btn" href=${f.go}>Open</a>`}</div>`)}
     ${x.alerts.map((f) => html`<div class="note warn" key=${f.text}><span>${f.text}.${f.go === '#/pack/' + id ? '' : ' The profit below may be wrong.'}</span>${f.go !== '#/pack/' + id && html`<a class="btn" href=${f.go}>Open</a>`}</div>`)}
-    ${c.noOverheads && html`<div class="note warn"><span>Overheads are ₹0 per kg${inOld(c)}. If that is not right, the profit below is too high.</span></div>`}
     <div class="fit"><div class="grid3">
       <section class="card pad"><h2>Cost of one ${unit} <span class="small mut" style="font-weight:400">${packDetail(v)}</span></h2>
         <div style="margin-top:.375rem">
@@ -3195,8 +3292,8 @@ function PackPage({ c, id, mode, setMode }) {
           ${isBox ? html`<${Line} label=${html`Carton${none.outer && !x.packing && !pm.carton.none ? undo('outer') : ''}`} sub=${typeOfSlot('carton').replace(' \u00b7 ', '')} value=${x.packing > 0 ? money(x.packing) : none.outer || pm.carton.none ? 'None' : miss} />`
             : html`${(pm.inner.rate > 0 || unit === 'bori') && html`<${Line} label=${html`Inner bags${none.inner && !pm.inner.rate && !pm.inner.none ? undo('inner') : ''}`} sub=${pm.inner.rate > 0 ? typeOfSlot('inner') + tidy(x.innerBags) + ' \u00d7 ' + RS + money(pm.inner.rate) : ''} value=${pm.inner.rate > 0 ? money(pm.inner.rate * x.innerBags) : none.inner || pm.inner.none ? 'None' : miss} />`}
               ${(pm.outer.rate > 0 || !(x.innerBags === 1 && pm.inner.rate > 0)) && html`<${Line} label=${html`${unit === 'bori' ? 'Bori' : 'Outer bag'}${none.outer && !pm.outer.rate && !pm.outer.none ? undo('outer') : ''}`} sub=${typeOfSlot('outer').replace(' \u00b7 ', '')} value=${pm.outer.rate > 0 ? money(pm.outer.rate) : none.outer || pm.outer.none ? 'None' : miss} />`}`}
-          ${x.toys > 0 && html`<${Line} label="Toys" value=${money(x.toys)} />`}
-          <${Line} label=${'Freight, ' + (mode === 'out' ? 'outstation' : 'local')} value=${money(x.freight)} />
+          ${x.toys > 0 || x.lacks.has('toys') ? html`<${Line} label="Toys" value=${x.lacks.has('toys') ? miss : money(x.toys)} />` : none.toys && list(v.toys).some(noToyRate) && html`<${Line} label=${html`Toys${undo('toys')}`} value="None" />`}
+          <${Line} label=${'Freight, ' + (mode === 'out' ? 'outstation' : 'local')} value=${x.lacks.has('freight') ? miss : money(x.freight)} />
           ${byPack && html`<${WageLine} key=${id} id=${id} unit=${unit} extra=${extra} old=${!Costing.isBlank(extra.wage) && extra.wageFor !== mark} busy=${busy} onSave=${(w, after) => save([{ list: 'packExtras', id, patch: () => ({ wage: w, wageFor: mark }) }], 'Packing wage saved', after, { what: packLabel(c, v), kind: 'packs', lines: [['Packing wage', Costing.isBlank(extra.wage) ? 'none' : RS + price(num(extra.wage)), RS + price(w)]] })} />`}
           <${Line} cls="sum" label="Total cost" value=${x.costOk ? money(x.cost) : DASH} />
         </div>
@@ -3210,7 +3307,7 @@ function PackPage({ c, id, mode, setMode }) {
           <${Line} label="GST included in S.P" value=${x.ok ? MINUS + ' ' + money(x.gstOut) : DASH} /><${Line} label="Total cost" value=${x.costOk ? MINUS + ' ' + money(x.cost) : DASH} /></div>
         ${x.ok ? html`<div class=${'box ' + c.level(x.profitPct)} style="margin-top:.875rem"><span style="font-weight:600">${below0(x.profit) ? 'Loss' : 'Profit'}</span><span class="fig main num">${rupees(x.profit)} <small>${pct(x.profitPct)}</small></span></div>
           <div class="box gst"><div><span style="font-weight:600">${claims ? 'GST to claim' : 'GST to pay'}</span><span class="fig num">${RS + money(Math.abs(x.netGst))}</span></div>
-            <p class="small mut">Approximate. Already ${claims ? 'counted in' : 'taken out of'} the ${below0(x.profit) ? 'loss' : 'profit'} above.</p>
+            <p class="small mut">${gstNote(x, ' above')}</p>
             ${claims && c.set.gst !== 'cash' && html`<p class=${'small' + (below0(x.without) ? ' t-bad' : ' mut')} style="font-weight:600">If it never comes back: ${below0(x.without) ? 'loss' : 'profit'} of ${RS + money(Math.abs(x.without))}</p>`}</div>`
           : html`<div class="box bad" style="margin-top:.875rem"><span style="font-weight:600">Profit is hidden because something is missing</span></div>`}
       </section>
@@ -3237,9 +3334,10 @@ const isBoxOf = (k) => k.packingType === 'box' && !!k.carton;
 function WageLine({ id, unit, extra, old, busy, onSave }) { // old = the pack was changed after this wage was entered
   const saved = show(extra.wage);
   const [draft, setDraft] = useDraft('wage:' + id);
-  const w = draft ? draft.now : saved, setW = (v) => setDraft(v === saved ? null : { now: v });
+  const w = draft ? draft.now : saved, setW = (v) => setDraft(v === saved ? null : { now: v, was: draft ? draft.was : saved });
+  const [askFirst, clash] = useClash({ rows: draft && !Form.alike(draft.was, saved) && !Form.alike(draft.now, saved) ? [['Packing wage', saved === '' ? 'none' : RS + price(num(saved)), RS + price(typed(w) || 0)]] : [], done: !!draft && !old && !Form.alike(draft.was, saved) && Form.alike(draft.now, saved), busy, keep: () => setDraft(null), save: () => onSave(typed(w), () => setDraft(null)), drop: () => setDraft(null) });
   const n = typed(w), bad = w !== '' && !(n >= 0);
-  return html`<div class="line" style="align-items:center"><span>Packing wage<span class="small mut">for one ${unit}</span></span><span class="row" style="gap:.5rem;flex-wrap:nowrap">${(w !== saved || old) && html`<button type="button" class="btn low" disabled=${busy || bad || w === ''} onClick=${() => onSave(n, () => setDraft(null))}>${w === saved ? 'Still right' : 'Save'}</button>`}<${Num} low style="width:5.5rem" aria-label=${'Packing wage for one ' + unit} value=${w} wrong=${bad || w === '' || (old && w === saved)} onChange=${setW} /></span></div>`;
+  return html`<div class="line" style="align-items:center"><span>Packing wage<span class="small mut">for one ${unit}</span></span><span class="row" style="gap:.5rem;flex-wrap:nowrap">${(w !== saved || old) && html`<button type="button" class="btn low" disabled=${busy || bad || w === ''} onClick=${askFirst}>${w === saved ? 'Still right' : 'Save'}</button>`}<${Num} low style="width:5.5rem" aria-label=${'Packing wage for one ' + unit} value=${w} wrong=${bad || w === '' || (old && w === saved)} onChange=${setW} /></span></div>${clash}`;
 }
 
 /* =====================================================================
@@ -3372,14 +3470,17 @@ function SubEdit({ c, id, onPrint, mode }) { // a sub-recipe of this app, or any
   const [draft, setDraft] = useDraft('sub:' + id);
   const [save, busy, doubt] = useSave(), [go, busy2, cut] = useChange();
   const [ask, setAsk] = useState('');
-  const d = draft || (s ? { name: s.name, type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg), rev: s.rev || 0, copyOf: s.copyOf || null, mark: s.mark || null } : { name: '', type: 'blending', lines: [], output: '', rev: 0 });
-  const change = (patch) => { const n = { ...d, ...patch }; setDraft(s && nothingNew(n, s.bom, s.outputKg, s) && n.name === s.name && n.type === (s.type || 'frying') && (n.copyOf || null) === (s.copyOf || null) ? null : n); };
+  // In the main app and in the practice copy the draft of a stored sub-recipe holds only what was typed (see Form in part 4).
+  const now = s && { name: s.name, type: s.type || 'frying', lines: toLines(s.bom), output: show(s.outputKg) }, view = s && c.merged ? Form.read(draft, now, RECIPE_SET) : null;
+  const d = view ? view.f : draft || (s ? { ...now, rev: s.rev || 0, copyOf: s.copyOf || null, mark: s.mark || null } : { name: '', type: 'blending', lines: [], output: '', rev: 0 });
+  const change = (patch) => { const n = { ...d, ...patch }; if (view) return setDraft(Form.write(draft, now, n, RECIPE_SET)); setDraft(s && nothingNew(n, s.bom, s.outputKg, s) && n.name === s.name && n.type === (s.type || 'frying') && (n.copyOf || null) === (s.copyOf || null) ? null : n); };
   const selfId = isNew ? null : id, pre = previewOf(c, d, selfId, d.name.trim() || 'This recipe');
   const twin = c.subs.find((o) => o.id !== id && o.name.trim().toLowerCase() === d.name.trim().toLowerCase());
   const problem = !d.name.trim() ? 'Type a name.' : twin ? 'The name \u201c' + twin.name + '\u201d is already used' + (c.merged || c.isNewSub(twin.id) ? '' : ' in the old app') + '. Choose another name.' : recipeProblem(c, d, selfId);
   // In the practice copy a sub-recipe is changed like everything else: with its effect on the packs, and with Undo.
   const own = (to) => ({ name: d.name.trim(), type: d.type, bom: toBom(c, d.lines), inputKg: pre.inKg, outputKg: typed(d.output), yieldPct: pre.yieldPct === null ? null : Number(pre.yieldPct.toFixed(1)), ...(isNew ? { id: to } : {}) });
-  const moves = !c.merged || !draft || problem ? [] : isNew ? [{ list: 'subs', id: 'new-sub', name: d.name.trim(), add: own('new-sub') }] : [Changes.diff('subs', id, s.name, s, own())].filter(Boolean);
+  const parts = () => { const all = own(), keys = [...(all.name !== s.name ? ['name'] : []), ...(d.type !== now.type ? ['type'] : []), ...(sameRecipe(d, s.bom, s.outputKg) ? [] : ['bom', 'inputKg', 'outputKg', 'yieldPct'])], some = (o) => Object.fromEntries(keys.map((k) => [k, o[k]])); return Changes.diff('subs', id, s.name, some(s), some(all)); }; // only what really differs
+  const moves = !c.merged || !draft || problem ? [] : isNew ? [{ list: 'subs', id: 'new-sub', name: d.name.trim(), add: own('new-sub') }] : [parts()].filter(Boolean);
   const key = JSON.stringify(moves), after = useMemo(() => (moves.length ? withMoves(moves) : null), [c, key]);
   const stored = isNew ? (twin && c.isNewSub(twin.id) ? twin : null) : s;
   const wentThrough = !busy && !!draft && !!stored && (stored.rev || 0) > (draft.rev || 0) && stored.name === d.name.trim() && stored.type === d.type && sameRecipe(d, stored.bom, stored.outputKg);
@@ -3395,9 +3496,11 @@ function SubEdit({ c, id, onPrint, mode }) { // a sub-recipe of this app, or any
     const data = { name: d.name.trim(), type: d.type, bom: toBom(c, d.lines), inputKg: pre.inKg, outputKg: typed(d.output), yieldPct: Number(pre.yieldPct.toFixed(1)), copyOf: d.copyOf || null, mark: d.mark || null };
     if (await save([{ list: 'newSubs', id: to, rev: d.rev, data }], 'Sub-recipe saved', () => setDraft(null)) && isNew) location.replace('#/subrecipes/' + to);
   };
+  const NAMES = { ...RECIPE_NAMES, name: ['Name', (x) => x.name.trim()], type: ['Process', (x) => (PROCESSES.find((p) => p[0] === x.type) || ['', x.type])[1]] };
+  const [askFirst, clash] = useClash({ rows: view ? formRows(c, NAMES, view.clash, now, d) : [], done: !!view && view.done, busy: busy2, keep: () => setDraft(Form.drop(draft, view.clash)), save: doSave, drop: () => setDraft(null) });
   const nested = d.lines.some((l) => l.type === 'sub'), named = isNew ? [] : c.namedIn(id);
   const source = d.copyOf ? c.getSub(d.copyOf) : null, sourceMark = source ? Costing.markOf(source) : '', sourceChanged = !!source && !!d.mark && d.mark !== sourceMark;
-  return html`<fieldset class="lock" disabled=${busy || busy2}><section class="card"><div class="head"><input class="inp" style="flex:1 1 12rem;font-size:1.0625rem;font-weight:600" aria-label="Name of the sub-recipe" placeholder="Name of the sub-recipe" value=${d.name} onInput=${(e) => change({ name: e.target.value })} />
+  return html`${view && html`<${News} rows=${formRows(c, NAMES, view.news, draft ? draft.first : now, now)} />`}<fieldset class="lock" disabled=${busy || busy2}><section class="card"><div class="head"><input class="inp" style="flex:1 1 12rem;font-size:1.0625rem;font-weight:600" aria-label="Name of the sub-recipe" placeholder="Name of the sub-recipe" value=${d.name} onInput=${(e) => change({ name: e.target.value })} />
         <${Pick} label="Process" value=${d.type} options=${PROCESSES} onChange=${(v) => change({ type: v })} /></div>
       <div class="head" style="padding-top:0">${nested && html`<${Chip}>Uses another sub-recipe<//>`}${draft && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div>
         ${!isNew && !draft && html`<button type="button" class="btn low" onClick=${() => onPrint([{ kind: 'sub', id }])}>Print</button>`}
@@ -3408,7 +3511,7 @@ function SubEdit({ c, id, onPrint, mode }) { // a sub-recipe of this app, or any
       <${RecipeEdit} c=${c} draft=${d} selfId=${selfId} onChange=${change} preview=${pre} />
       ${problem && showProblem(d, !!draft) && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section></fieldset>
     ${d.lines.length > 0 && html`<${Faults} items=${pre.faults.filter((f) => f.go)} />`}
-    ${c.merged && (draft || isNew) && html`<${Effect} c=${c} after=${after || c} mode=${mode} uses=${isNew ? undefined : usersOf(c, [id])} first=${isNew ? () => 'A new sub-recipe changes no pack until a recipe uses it.' : problem ? () => 'Finish the recipe above first.' : undefined}><${SaveBar} save=${isNew ? 'Save sub-recipe' : 'Save'} busy=${busy2} off=${!!problem || !moves.length} onSave=${doSave} onDiscard=${() => (draft ? setAsk('discard') : (location.hash = '#/subrecipes'))} /><//>`}${cut}${doubt}
+    ${c.merged && (draft || isNew) && html`<${Effect} c=${c} after=${after || c} mode=${mode} uses=${isNew ? undefined : usersOf(c, [id])} first=${isNew ? () => 'A new sub-recipe changes no pack until a recipe uses it.' : problem ? () => 'Finish the recipe above first.' : undefined}><${SaveBar} save=${isNew ? 'Save sub-recipe' : 'Save'} busy=${busy2} off=${!!problem || !moves.length} onSave=${askFirst} onDiscard=${() => (draft ? setAsk('discard') : (location.hash = '#/subrecipes'))} /><//>`}${cut}${doubt}${clash}
     ${!isNew && html`<${UsedIn} c=${c} id=${id} />`}
     ${ask === 'discard' && html`<${Ask} title="Discard your changes?" text="What you typed here will be lost." yes="Discard" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); setDraft(null); if (isNew) location.hash = '#/subrecipes'; }} />`}
     ${ask === 'restart' && source && html`<${Ask} title="Copy it again?" text=${'The list on screen will be replaced by \u201c' + source.name + '\u201d as it is now in the old app. It is saved only when you press Save.'} yes="Copy again" onNo=${() => setAsk('')} onYes=${() => { setAsk(''); change({ lines: toLines(source.bom), output: show(source.outputKg), mark: sourceMark }); }} />`}
@@ -3516,12 +3619,14 @@ function SettingsPage({ c, st, mode }) {
   const [save, busy1] = useSave(), [go, busy2, cut] = useChange(), busy = busy1 || busy2;
   const [theme, pickTheme] = useState(getTheme());
   const saved = Object.fromEntries(FIELDS.map((k) => [k, show(c.set[k])]));
-  const d = { oh: {}, ...(draft || { base: saved, now: saved, wages: {} }) };
+  // base = what stood there when he typed, now = what is typed. A field that was not touched always shows what is stored now, also when another window has changed it.
+  const d0 = { oh: {}, ohWas: {}, ...(draft || { base: saved, now: saved, wages: {} }) }, touched = (k) => d0.now[k] !== d0.base[k], follow = (o) => Object.fromEntries(FIELDS.map((k) => [k, touched(k) ? o[k] : saved[k]]));
+  const d = { ...d0, base: follow(d0.base), now: follow(d0.now) };
   const changed = FIELDS.filter((k) => d.now[k] !== d.base[k]);
-  const put = (now, wages, over = d.oh) => { const next = { base: d.base, now, wages, oh: over }; setDraft(FIELDS.some((k) => now[k] !== d.base[k]) || Object.keys(wages).length || Object.keys(over).length ? next : null); };
-  // Overheads: d.oh holds only what was typed.
+  const put = (now, wages, over = d.oh, overWas = d.ohWas) => { const next = { base: d.base, now, wages, oh: over, ohWas: overWas }; setDraft(FIELDS.some((k) => now[k] !== d.base[k]) || Object.keys(wages).length || Object.keys(over).length ? next : null); };
+  // Overheads: d.oh holds only what was typed, d.ohWas what stood there then.
   const ohOld = (k) => num((c.overhead || {})[k]), ohText = (k) => (k in d.oh ? d.oh[k] : show(ohOld(k))), ohBad = (k) => k in d.oh && !(d.oh[k] !== '' && typed(d.oh[k]) >= 0 && typed(d.oh[k]) < 1000), ohNew = (k) => (k in d.oh && !ohBad(k) ? typed(d.oh[k]) : ohOld(k)), ohDiff = OVER.map(([k]) => k).filter((k) => ohNew(k) !== ohOld(k));
-  const setOh = (k) => (v) => { const o = { ...d.oh, [k]: v }; if (v === show(ohOld(k))) delete o[k]; put(d.now, d.wages, o); };
+  const setOh = (k) => (v) => { const o = { ...d.oh, [k]: v }, w = { ...d.ohWas, [k]: k in d.oh ? d.ohWas[k] : show(ohOld(k)) }; if (v === show(ohOld(k))) { delete o[k]; delete w[k]; } put(d.now, d.wages, o, w); };
   const set = (k) => (v) => put({ ...d.now, [k]: v }, d.wages);
   const wrong = (k) => {
     if (WORDS.includes(k)) return false;
@@ -3539,7 +3644,7 @@ function SettingsPage({ c, st, mode }) {
   const stop = FIELDS.some(wrong) || order || badWage || OVER.some(([k]) => ohBad(k));
   // A save that went through although its answer got lost: the stored values are already the typed ones.
   const eq = (a, b) => a === b || (typed(a) !== '' && typed(a) === typed(b)), wageKeys = Object.keys(d.wages);
-  const wentThrough = !busy && !!draft && changed.length + wageKeys.length > 0 && changed.every((k) => eq(saved[k], d.now[k])) && wageKeys.every((i) => { const x = c.getExtra(i) || {}; return eq(show(x.wage), d.wages[i].now) && x.wageFor === Costing.packMark(c.getPack(i) || {}); });
+  const ohKeys = Object.keys(d.oh), wentThrough = !busy && !!draft && changed.length + wageKeys.length + ohKeys.filter((k) => !eq(show(ohOld(k)), d.ohWas[k])).length > 0 && ohKeys.every((k) => eq(show(ohOld(k)), d.oh[k])) && changed.every((k) => eq(saved[k], d.now[k])) && wageKeys.every((i) => { const x = c.getExtra(i) || {}; return eq(show(x.wage), d.wages[i].now) && x.wageFor === Costing.packMark(c.getPack(i) || {}); });
   useEffect(() => { if (wentThrough) { setDraft(null); say('It was saved after all. Only the answer came late.'); } }, [wentThrough]);
   const val = (k, s) => (WORDS.includes(k) ? s : typed(s) === '' ? null : typed(s));
   const doSave = () => {
@@ -3561,7 +3666,13 @@ function SettingsPage({ c, st, mode }) {
     const wages = Object.keys(d.wages).length, set1 = changed.map((k) => [FIELD_NAMES[k], words(k, d.base[k]), words(k, d.now[k])]), over = ohDiff.map((k) => [OVER.find((o) => o[0] === k)[1], RS + money(ohOld(k)), RS + money(ohNew(k)) + ' per kg']);
     go({ what: over.length && !set1.length && !wages ? 'Overheads' : 'Settings', kind: 'overheads', lines: [...over, ...set1, ...(wages ? [plural(wages, 'packing wage') + ' entered or changed'] : [])], moves: real }, 'Settings saved', () => setDraft(null));
   };
-  const onSave = c.merged ? doChange : doSave, sumText = stop ? html`<span class="t-bad">Correct the red boxes first.</span>` : sumUp(effect), buttons = html`<${SaveBar} save="Save changes" busy=${busy} off=${stop || !draft || (c.merged && !real.length)} onSave=${onSave} onDiscard=${() => setDraft(null)} />`;
+  // Changed in another window, too, while this page stood open: he decides which figure counts.
+  const wageNow = (i) => show((c.getExtra(i) || {}).wage), wageText = (s) => (s === '' ? 'none' : RS + price(typed(s) || 0));
+  const twiceSet = changed.filter((k) => !eq(saved[k], d.base[k]) && !eq(saved[k], d.now[k])), twiceOh = ohKeys.filter((k) => !eq(show(ohOld(k)), d.ohWas[k]) && !eq(show(ohOld(k)), d.oh[k])), twiceWage = wageKeys.filter((i) => c.getPack(i) && !eq(wageNow(i), d.wages[i].was) && !eq(wageNow(i), d.wages[i].now));
+  const clashes = !c.merged ? [] : [...twiceOh.map((k) => [OVER.find((o) => o[0] === k)[1], RS + money(ohOld(k)), RS + money(ohNew(k))]), ...twiceSet.map((k) => [FIELD_NAMES[k], words(k, saved[k]), words(k, d.now[k])]), ...twiceWage.map((i) => ['Packing wage, ' + packLabel(c, c.getPack(i)), wageText(wageNow(i)), wageText(d.wages[i].now)])];
+  const keepStored = () => { const less = (o, l) => Object.fromEntries(Object.entries(o).filter(([k]) => !l.includes(k))), at = (o) => ({ ...o, ...Object.fromEntries(twiceSet.map((k) => [k, saved[k]])) }), next = { base: at(d.base), now: at(d.now), wages: less(d.wages, twiceWage), oh: less(d.oh, twiceOh), ohWas: less(d.ohWas, twiceOh) }; setDraft(FIELDS.some((k) => next.now[k] !== next.base[k]) || Object.keys(next.wages).length || Object.keys(next.oh).length ? next : null); };
+  const [askFirst, clash] = useClash({ rows: clashes, done: false, busy, keep: keepStored, save: doChange, drop: () => setDraft(null) });
+  const onSave = c.merged ? askFirst : doSave, sumText = stop ? html`<span class="t-bad">Correct the red boxes first.</span>` : sumUp(effect), buttons = html`<${SaveBar} save="Save changes" busy=${busy} off=${stop || !draft || (c.merged && !real.length)} onSave=${onSave} onDiscard=${() => setDraft(null)} />`;
   const total = (f) => OVER.reduce((x, [k]) => x + f(k), 0), lastOh = list((c.overhead || {}).history).reduce((m, h) => (h.date && String(h.date) > m ? String(h.date) : m), '');
   const Field = (k, label, unit, off) => html`<label class="field"><span class=${off ? 'mut' : ''}>${label}</span><span class="unit"><${Num} disabled=${off} value=${d.now[k]} wrong=${wrong(k)} onChange=${set(k)} /><span>${unit}</span></span></label>`;
   const Choice = (k, v, label, text) => html`<label class=${'choice' + (d.now[k] === v ? ' on' : '')}><input type="radio" name=${k} checked=${d.now[k] === v} onChange=${() => set(k)(v)} /><span>${label}<span class="small">${text}</span></span></label>`;
@@ -3582,7 +3693,7 @@ function SettingsPage({ c, st, mode }) {
       ${!st.main && !st.practice && html`<section class="card pad"><h2>Switch to this app</h2><p class="small mut" style="margin-top:.375rem">${st.sample ? 'Try out how it works, with the sample data.' : 'This app takes over from the old one. From then on everything is saved for real.'}</p><a class="btn" style="margin-top:.75rem" href="#/settings/switch">Look at the steps</a></section>`}</div></div>
     ${byPack && html`<section class="card"><div class="head"><h2>Packing wages for one bori, bag or box</h2><div class="grow"></div>${need > 0 ? html`<${Chip} kind="warn">${plural(need, 'pack still needs', 'packs still need')} a wage<//>` : html`<${Chip} kind="ok">All entered<//>`}</div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(23rem,100%),1fr));gap:0 2rem;padding:0 1rem 1rem">${packs.map((v) => html`<label class="field" key=${v.id} style="border-bottom:1px solid var(--line)"><span>${packName(c, v)} <span class="small mut">${packDetail(v)}</span>${oldWage(v) && html` <button type="button" class="link small" style="color:var(--warn)" onClick=${(e) => { e.preventDefault(); setWage(v, wageOf(v)); }}>Pack changed. Wage still right?</button>`}</span><span class="unit"><${Num} low value=${wageOf(v)} wrong=${(wageOf(v) !== '' && !(typed(wageOf(v)) >= 0)) || oldWage(v)} onChange=${(s) => setWage(v, s)} /><span style="min-width:1rem">₹</span></span></label>`)}</div></section>`}
-    ${draft && html`<div class="bar"><p style="flex:1 1 14rem">${sumText}</p>${buttons}</div>`}</fieldset></div>${cut}`;
+    ${draft && html`<div class="bar"><p style="flex:1 1 14rem">${sumText}</p>${buttons}</div>`}</fieldset></div>${cut}${clash}`;
 }
 
 /* =====================================================================
@@ -3622,7 +3733,7 @@ function Packing({ c, id, mode }) {
     setBy({ ...by, [kind]: s }); setDraft(Object.keys(next).length ? next : null);
   };
   const usesIt = (v) => Object.values(c.packing(v)).some((s) => s.id && draft && s.id in draft);
-  const names = { taken: (name) => c.mats.some((x) => x.id !== pick && x.kind === m.kind && x.name.trim().toLowerCase() === name.trim().toLowerCase()), save: (name) => go({ what: typeName(m), kind: 'packing', lines: [['Name', m.name, name]], moves: [Changes.diff('mats', m.id, m.name, { name: m.name }, { name })] }, 'Name saved') };
+  const names = { taken: (name) => c.mats.some((x) => x.id !== pick && x.kind === m.kind && x.name.trim().toLowerCase() === name.trim().toLowerCase()), save: (name, was) => go({ what: typeName(m), kind: 'packing', lines: [['Name', was, name]], moves: [Changes.diff('mats', m.id, m.name, { name: was }, { name })] }, 'Name saved') };
   const waiting = Object.keys(SLOTS).filter((s) => open[s]), some = waiting.reduce((x, s) => x + open[s], 0);
   return html`<${Top} title="Packing materials"><${Find} label="Search packing materials" value=${q} onChange=${setQ} /><a class="btn pri" href="#/packing/new">New type</a><//>
     ${first ? html`<${FirstList} c=${c} />` : html`<div class="fit"><div class="split wide-left"><section class="card tbl"><table class="t low">${Object.entries(Changes.KINDS).map(([k, title]) => {
@@ -3771,7 +3882,7 @@ function ManyPacks({ c, mode }) {
 }
 
 /* =====================================================================
-   7b. EDITORS: ingredients, many rates, products. They open only in the practice copy.
+   7b. EDITORS: ingredients, many rates, products. They open in the main app and in the practice copy.
    ===================================================================== */
 const usersOf = (c, ids) => { const p = new Set(ids.flatMap((i) => c.reach(i).products.map((x) => x.id))); return (v) => p.has(v.productId); };
 // Everything that the pages for ingredient rates share: the typed rates, what they do, and the save.
@@ -3803,7 +3914,7 @@ function ManyRates({ c, mode }) {
 /* ---------- one ingredient ---------- */
 function IngredientEdit({ c, r, mode, e, confirm }) {
   const { draft, setDraft, read, go, busy } = e, [ask, setAsk] = useState(''), u = c.reach(r.id), open = !(draft || {})[r.id] && c.check(r) === 'gst';
-  const names = { taken: (name) => c.rms.some((x) => x.id !== r.id && x.name.trim().toLowerCase() === name.trim().toLowerCase()), save: (name) => go({ what: r.name, kind: 'rates', lines: [['Name', r.name, name]], moves: [Changes.diff('rms', r.id, r.name, { name: r.name }, { name })] }, 'Name saved') };
+  const names = { taken: (name) => c.rms.some((x) => x.id !== r.id && x.name.trim().toLowerCase() === name.trim().toLowerCase()), save: (name, was) => go({ what: r.name, kind: 'rates', lines: [['Name', was, name]], moves: [Changes.diff('rms', r.id, r.name, { name: was }, { name })] }, 'Name saved') };
   const where = [u.subs.length && plural(u.subs.length, 'sub-recipe'), u.products.length && plural(u.products.length, 'product')].filter(Boolean).join(' and '), one = u.subs.length + u.products.length === 1;
   const remove = async () => { setAsk(''); if (await go({ what: r.name + ' removed', kind: 'rates', lines: ['Ingredient, not used in any recipe'], moves: [Changes.diff('rms', r.id, r.name, { removed: null }, { removed: true })] }, 'Removed')) { const d = { ...draft }; delete d[r.id]; setDraft(Object.keys(d).length ? d : null); location.hash = '#/ingredients'; } };
   return html`<${RateCard} key=${r.id} l="rms" r=${r} draft=${draft} setDraft=${setDraft} read=${read} busy=${busy} onRename=${names}>
@@ -3815,16 +3926,19 @@ function IngredientEdit({ c, r, mode, e, confirm }) {
     ${ask === 'remove' && html`<${Ask} title=${'Remove ' + r.name + '?'} text="It leaves all lists. You can bring it back from Changes at any time." yes="Remove" onNo=${() => setAsk('')} onYes=${remove} />`}`;
 }
 function NewIngredient({ c }) {
-  const [draft, setDraft] = useDraft('rm:new'), d = draft || { name: '', rate: '', gst: '' }, [go, busy, cut] = useChange(), set = (patch) => { const n = { ...d, ...patch }; setDraft(n.name || n.rate || n.gst ? n : null); };
-  const name = d.name.trim(), rate = typed(d.rate), gst = typed(d.gst), twin = c.rms.some((r) => r.name.trim().toLowerCase() === name.toLowerCase()), badRate = d.rate !== '' && !(rate > 0), badGst = d.gst !== '' && !(gst >= 0 && gst <= 40);
+  const [draft, setDraft] = useDraft('rm:new'), d = draft || { name: '', rate: '', gst: '' }, [go, busy, cut] = useChange(), [ask, setAsk] = useState(false), set = (patch) => { const n = { ...d, ...patch }; setDraft(n.name || n.rate || n.gst ? n : null); };
+  const name = d.name.trim(), rate = typed(d.rate), gst = typed(d.gst), twin = c.rms.some((r) => r.name.trim().toLowerCase() === name.toLowerCase()), badRate = d.rate !== '' && !(rate >= 0), badGst = d.gst !== '' && !(gst >= 0 && gst <= 40);
   const save = async () => {
-    const id = Store.newId(), moves = [{ list: 'rms', id, name, add: { name, currentRate: rate, taxPct: gst, rateHistory: [{ rate, date: today() }] } }];
+    setAsk(false);
+    const id = Store.newId(), moves = [{ list: 'rms', id, name, add: { name, currentRate: rate, taxPct: gst, rateHistory: rate > 0 ? [{ rate, date: today() }] : [] } }];
+    if (rate === 0) moves.push(Changes.diff('settings', 'main', 'Settings', { ['zeroRateOk.' + id]: null }, { ['zeroRateOk.' + id]: true })); // free, like water: asked and answered
     if (gst === 0) moves.push(Changes.diff('settings', 'main', 'Settings', { ['zeroGstOk.' + id]: null }, { ['zeroGstOk.' + id]: true })); // the 0 was typed, so it is confirmed
-    if (await go({ what: name, kind: 'rates', lines: ['New ingredient, ' + RS + price(rate) + ' per kg, GST ' + tidy(gst) + '%'], moves }, 'New ingredient saved', () => setDraft(null))) location.replace('#/ingredients/' + id);
+    if (await go({ what: name, kind: 'rates', lines: ['New ingredient, ' + (rate > 0 ? RS + price(rate) + ' per kg' : 'free') + ', GST ' + tidy(gst) + '%'], moves }, 'New ingredient saved', () => setDraft(null))) location.replace('#/ingredients/' + id);
   };
   return html`<section class="card pad"><div class="row" style="gap:.625rem"><h2 class="big">New ingredient</h2>${draft && html`<${Chip} kind="warn">Not saved<//>`}</div>
-    <div class="fs"><${Fld} text label="Name" grow="1 1 100%" value=${d.name} wrong=${twin} hint=${twin ? 'This name is already used' : ''} onChange=${(v) => set({ name: v })} /><${Fld} label="Rate without GST, ₹ per kg" grow="2 1 10.5rem" value=${d.rate} wrong=${badRate} onChange=${(v) => set({ rate: v })} /><${Fld} label="GST %" grow="1 1 5.5rem" value=${d.gst} wrong=${badGst} hint="0 if the bill shows none" onChange=${(v) => set({ gst: v })} /></div>
-    <div class="row" style="margin-top:1rem;gap:.625rem"><button type="button" class="btn pri" style="flex:1" disabled=${busy || !name || twin || !(rate > 0) || gst === '' || badGst} onClick=${save}>${busy ? 'Saving…' : 'Save ingredient'}</button><button type="button" class="btn" onClick=${() => { setDraft(null); location.hash = '#/ingredients'; }}>${draft ? 'Discard' : 'Cancel'}</button></div>${cut}</section>`;
+    <div class="fs"><${Fld} text label="Name" grow="1 1 100%" value=${d.name} wrong=${twin} hint=${twin ? 'This name is already used' : ''} onChange=${(v) => set({ name: v })} /><${Fld} label="Rate without GST, ₹ per kg" grow="2 1 10.5rem" value=${d.rate} wrong=${badRate} hint="0 if it costs nothing, like water" onChange=${(v) => set({ rate: v })} /><${Fld} label="GST %" grow="1 1 5.5rem" value=${d.gst} wrong=${badGst} hint="0 if the bill shows none" onChange=${(v) => set({ gst: v })} /></div>
+    <div class="row" style="margin-top:1rem;gap:.625rem"><button type="button" class="btn pri" style="flex:1" disabled=${busy || !name || twin || rate === '' || badRate || gst === '' || badGst} onClick=${() => (rate === 0 ? setAsk(true) : save())}>${busy ? 'Saving…' : 'Save ingredient'}</button><button type="button" class="btn" onClick=${() => { setDraft(null); location.hash = '#/ingredients'; }}>${draft ? 'Discard' : 'Cancel'}</button></div>${cut}
+    ${ask && html`<${Pop} title=${'Is ' + name + ' free?'} onClose=${() => setAsk(false)}><p>With ${RS}0 per kg, ${name} will cost nothing in every recipe.</p><div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${() => setAsk(false)}>Correct it</button><button type="button" class="btn pri" onClick=${save}>Yes, it costs nothing</button></div><//>`}</section>`;
 }
 
 /* ---------- products: change one, or make a new one together with its packs ---------- */
@@ -3845,8 +3959,8 @@ const newPackFor = (productId, more) => { putDraft('pack:new', { ...blankPack(),
 
 function ProductEdit({ c, id, mode, onPrint }) {
   const isNew = id === 'new', p = isNew ? null : c.getProduct(id), [draft, setDraft] = useDraft('product:' + id), [go, busy, cut] = useChange(), [ask, setAsk] = useState(null), [fresh, setFresh] = useDraft('pack:new');
-  const stored = p ? productForm(p) : null, d = draft || stored || { id: '', name: '', type: 'namkeen', sub: '', notes: '', lines: [], output: '100', from: '', withPacks: true, packs: [] };
-  const change = (patch) => { const n = { ...d, ...patch }; if (isNew && !n.id) n.id = Store.newId(); setDraft(stored && !unfinished(n.adding) && Changes.same({ ...n, adding: null }, stored) ? null : n); };
+  const stored = p ? productForm(p) : null, view = p ? Form.read(draft, stored, RECIPE_SET) : null, d = view ? view.f : draft || { id: '', name: '', type: 'namkeen', sub: '', notes: '', lines: [], output: '100', from: '', withPacks: true, packs: [] };
+  const change = (patch) => { const n = { ...d, ...patch }; if (isNew && !n.id) n.id = Store.newId(); setDraft(view ? Form.write(draft, stored, n, RECIPE_SET) : n); };
   const pre = previewOf(c, d, null, d.name.trim() || 'This recipe'), twin = c.products.find((x) => x.id !== id && x.name.trim().toLowerCase() === d.name.trim().toLowerCase());
   const problem = !d.name.trim() ? 'Type a name.' : twin ? 'The name “' + twin.name + '” is already used. Choose another name.' : recipeProblem(c, d, null);
   // Only what really differs goes into the change: [did it change?, the fields, the line for the list of changes]
@@ -3860,18 +3974,20 @@ function ProductEdit({ c, id, mode, onPrint }) {
   const copyFrom = (from, withPacks) => { const s = c.getProduct(from), f = s ? productForm(s) : { type: 'namkeen', sub: '', notes: '', lines: [], output: '100' }; change({ ...f, name: d.name, from, withPacks, packs: s && withPacks ? packsOf(c, from).map((v) => copyOfPack(c, v)) : [], adding: null }); };
   const touched = isNew && d.lines.length > 0 && !(d.from && c.getProduct(d.from) && Changes.same(d.lines, toLines(c.getProduct(d.from).bom))), choose = (from, withPacks) => (touched ? setAsk({ kind: 'copy', from, withPacks }) : copyFrom(from, withPacks));
   const first = [...c.products].sort(byName), src = d.from ? c.getProduct(d.from) : null, srcPacks = src ? packsOf(c, src.id).length : 0;
+  const NAMES = { ...RECIPE_NAMES, name: ['Name', (x) => x.name.trim()], type: ['Type', (x) => TYPES[x.type]], sub: ['Sub-variety', (x) => x.sub.trim()], notes: ['Note for the recipe sheet', (x) => short(x.notes.trim())] };
   const save = async () => {
     const name = d.name.trim();
     if (isNew) { if (await go({ what: name, kind: 'products', lines: ['New product' + (d.packs.length ? ' with ' + plural(d.packs.length, 'pack') : '') + (src ? ', copied from ' + src.name : '')], moves }, 'Product saved', () => setDraft(null))) location.replace('#/products/' + d.id); return; }
     go({ what: name, kind: 'products', lines: parts.map((x) => x[2]), moves }, 'Product saved', () => setDraft(null));
   };
+  const [askFirst, clash] = useClash({ rows: view ? formRows(c, NAMES, view.clash, stored, d) : [], done: !!view && view.done, busy, keep: () => setDraft(Form.drop(draft, view.clash)), save, drop: () => setDraft(null) });
   const remove = async () => { setAsk(null); if (await go({ what: p.name + ' removed', kind: 'products', lines: [packs.length ? 'Product with ' + plural(packs.length, 'pack') : 'Product without packs'], moves: [...packsOf(c, id).map((v) => Changes.diff('packs', v.id, packLabel(c, v), { removed: null }, { removed: true })), Changes.diff('products', id, p.name, { removed: null }, { removed: true })] }, 'Removed', () => setDraft(null))) location.hash = '#/products'; };
   const discard = () => { setAsk(null); if (isNew) (d.packs || []).forEach((k) => putDraft('pack:new:' + k.id, null)); setDraft(null); if (isNew) location.hash = '#/products'; };
   const addPack = () => { if (isNew) { if (!d.id) change({}); location.hash = '#/pack/new/' + Store.newId(); } else if (fresh) setAsk({ kind: 'pack' }); else newPackFor(id); };
   const table = (buttons) => html`<section class="card"><div class="head" style="justify-content:space-between"><h2>Packs, ${mode === 'out' ? 'outstation' : 'local'}${draft && !isNew ? html` <${Chip} kind="warn">with your changes<//>` : ''}</h2><button type="button" class="btn low" onClick=${addPack}>Add a pack</button></div>
       <table class="t low flat"><thead><tr><th scope="col">Pack</th><th scope="col" class="r">Cost ₹</th><th scope="col" class="r">Price ₹</th><th scope="col" class="r">Profit</th>${isNew && packs.length > 0 && html`<th scope="col"><span class="small"></span></th>`}</tr></thead><tbody>${packs.map((v) => html`<${PackRow} key=${v.id} c=${after} v=${v} mode=${mode} href=${isNew ? '#/pack/new/' + v.id : '#/pack/' + v.id} onDrop=${isNew ? () => change({ packs: d.packs.filter((k) => k.id !== v.id) }) : null} />`)}
       ${!packs.length && html`<tr><td colspan="4" class="empty">No packs yet.</td></tr>`}</tbody></table>${buttons}</section>`;
-  return html`<fieldset class="lock stack" disabled=${busy}><section class="card"><div class="head"><h2 class="big">${isNew ? 'New product' : p.name}</h2>${draft && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div>${!isNew && html`<button type="button" class="btn low" disabled=${!!draft} title=${draft ? 'Save first' : undefined} onClick=${onPrint}>Print recipe</button><button type="button" class="btn bad low" onClick=${() => setAsk({ kind: 'remove' })}>Remove</button>`}</div>
+  return html`<fieldset class="lock stack" disabled=${busy}>${view && html`<${News} rows=${formRows(c, NAMES, view.news, draft ? draft.first : stored, stored)} />`}<section class="card"><div class="head"><h2 class="big">${isNew ? 'New product' : p.name}</h2>${draft && html`<${Chip} kind="warn">Not saved<//>`}<div class="grow"></div>${!isNew && html`<button type="button" class="btn low" disabled=${!!draft} title=${draft ? 'Save first' : undefined} onClick=${onPrint}>Print recipe</button><button type="button" class="btn bad low" onClick=${() => setAsk({ kind: 'remove' })}>Remove</button>`}</div>
       ${isNew && html`<div class="start"><span class="mut">Start with</span><${Seg} label="Start with" value=${d.from ? 'copy' : 'empty'} options=${[['empty', 'Empty recipe'], ['copy', 'Copy of a product']]} onChange=${(v) => first.length && choose(v === 'copy' ? first[0].id : '', d.withPacks)} />
         ${d.from && html`<select class="inp" style="flex:1 1 9.5rem" aria-label="Product to copy" value=${d.from} onChange=${(e) => { const to = e.target.value; e.target.value = d.from; choose(to, d.withPacks); }}>${first.map((x) => html`<option key=${x.id} value=${x.id}>${x.name}</option>`)}</select>${srcPacks > 0 && html`<label class="row" style="gap:.5rem"><input type="checkbox" class="tick" checked=${d.withPacks} onChange=${() => change({ withPacks: !d.withPacks, packs: d.withPacks ? [] : packsOf(c, d.from).map((v) => copyOfPack(c, v)) })} />and its ${plural(srcPacks, 'pack')}</label>`}`}</div>`}
       <div class="fs" style="margin:0;padding:.25rem 1rem .875rem"><${Fld} text label="Name" grow="2 1 12.5rem" value=${d.name} wrong=${!!twin} onChange=${(v) => change({ name: v })} was=${stored && d.name.trim() !== p.name && 'Now ' + p.name} /><${Sel} label="Type" grow="1 1 9.5rem" value=${d.type} options=${Object.entries(TYPES)} onChange=${(v) => change({ type: v })} was=${stored && d.type !== stored.type && 'Now ' + TYPES[stored.type]} /><${Fld} text label="Sub-variety" grow="1 1 8rem" value=${d.sub} onChange=${(v) => change({ sub: v })} was=${stored && d.sub.trim() !== stored.sub && 'Now ' + (stored.sub || 'none')} /></div>
@@ -3879,8 +3995,8 @@ function ProductEdit({ c, id, mode, onPrint }) {
       <div style="padding:0 1rem .875rem"><label class="f">Note for the recipe sheet<textarea class="inp" rows="1" value=${d.notes} onInput=${(e) => change({ notes: e.target.value })}></textarea></label></div>
       ${problem && showProblem(d, !!draft) && html`<p class="err" style="padding:0 1rem .875rem">${problem}</p>`}</section>
     ${d.lines.length > 0 && html`<${Faults} items=${pre.faults.filter((f) => f.go)} />`}
-    ${!isNew && draft && html`<${Effect} c=${c} after=${after} mode=${mode} uses=${(v) => v.productId === id}><${SaveBar} save="Save product" busy=${busy} off=${!!problem || !moves.length} onSave=${save} onDiscard=${() => setAsk({ kind: 'discard' })} /><//>`}
-    ${table(isNew && html`<div class="row" style="padding:.75rem 1rem 1rem;gap:.625rem;border-top:1px solid var(--line)"><${SaveBar} save=${'Save product' + (d.packs.length ? ' and ' + plural(d.packs.length, 'pack') : '')} busy=${busy} off=${!!problem} onSave=${save} onDiscard=${() => (draft ? setAsk({ kind: 'discard' }) : discard())} /></div>`)}</fieldset>${cut}
+    ${!isNew && draft && html`<${Effect} c=${c} after=${after} mode=${mode} uses=${(v) => v.productId === id}><${SaveBar} save="Save product" busy=${busy} off=${!!problem || !moves.length} onSave=${askFirst} onDiscard=${() => setAsk({ kind: 'discard' })} /><//>`}
+    ${table(isNew && html`<div class="row" style="padding:.75rem 1rem 1rem;gap:.625rem;border-top:1px solid var(--line)"><${SaveBar} save=${'Save product' + (d.packs.length ? ' and ' + plural(d.packs.length, 'pack') : '')} busy=${busy} off=${!!problem} onSave=${save} onDiscard=${() => (draft ? setAsk({ kind: 'discard' }) : discard())} /></div>`)}</fieldset>${cut}${clash}
     ${ask && ask.kind === 'copy' && html`<${Ask} title="Replace the recipe below?" text=${ask.from ? 'The lines you typed will be replaced by the recipe of ' + c.getProduct(ask.from).name + '.' : 'The lines below will be taken out, so that you can start with an empty recipe.'} yes="Replace" onNo=${() => setAsk(null)} onYes=${() => { const a = ask; setAsk(null); copyFrom(a.from, a.withPacks); }} />`}
     ${ask && ask.kind === 'pack' && html`<${Ask} title="Replace the unsaved pack?" text="Another new pack is not saved yet. A new one will take its place." yes="Replace" onNo=${() => setAsk(null)} onYes=${() => { setAsk(null); newPackFor(id); }} />`}
     ${ask && ask.kind === 'discard' && html`<${Ask} title="Discard your changes?" text=${isNew ? 'This new product will be lost.' : 'The changes you typed for this product will be lost.'} yes="Discard" onNo=${() => setAsk(null)} onYes=${discard} />`}
@@ -3888,16 +4004,20 @@ function ProductEdit({ c, id, mode, onPrint }) {
 }
 
 /* =====================================================================
-   7c. THE PACK FORM: change a pack, copy it, or make a new one. It opens only in the practice copy.
+   7c. THE PACK FORM: change a pack, copy it, or make a new one. It opens in the main app and in the practice copy.
+   For a stored pack the draft holds only what was typed (see Form in part 4). For a new one it is the whole form.
    ===================================================================== */
 const blankPack = () => ({ mrp: '', g: '', seg: '', box: false, film: '', ppk: '', size: '', inner: '', a: '12', outer: '', b: '', carton: '', n: '', price: '', scheme: '0', fl: '40', fo: '60', toys: [], wage: '' });
 const zero = (v) => show(Costing.isBlank(v) ? 0 : v);
+const noToyRate = (t) => num(t.qty) > 0 && !(num(t.rate) > 0); // a toy with a quantity, but without a rate
+// Which fields of the record belong to which field of the form. Only the fields of what was really typed get written.
+const PACKED = ['box', 'a', 'b', 'n'], PACK_SETS = [PACKED], PACK_FIELDS = { mrp: ['mrp'], g: ['fillWeightG'], seg: ['packSegment'], size: ['laminate.sizeDesc'], ppk: ['laminate.pouchesPerKg'], price: ['sellingPricePerUnit'], scheme: ['scheme'], fl: ['freightLocal'], fo: ['freightOutstation'], toys: ['toys', 'toyCostPerPouch'] };
 // A stored pack as it stands in the form. pm = its packing (see "packing" in part 1), extra = this app's own entries for it.
 function packToForm(v, pm, extra) {
   const pb = v.primaryBag || {}, mb = v.masterBag || {}, ct = v.carton || {}, none = {}, mark = Costing.packMark(v), box = v.packingType === 'box';
   for (const [k, m] of Object.entries((extra || {}).none || {})) if (m === mark) none[k] = true;
   const at = (slot, gone) => (!pm[slot] ? '' : pm[slot].none || gone ? 'none' : pm[slot].id);
-  const pouches = box ? num(ct.pouchesPerCarton) : num(pb.pouchesPerBag) * num(mb.primaryBagsPerMaster), real = list(v.toys).filter((t) => num(t.qty) > 0 || num(t.rate) > 0);
+  const pouches = box ? num(ct.pouchesPerCarton) : num(pb.pouchesPerBag) * num(mb.primaryBagsPerMaster), real = list(v.toys).filter((t) => (num(t.qty) > 0 || num(t.rate) > 0) && !(none.toys && noToyRate(t)));
   return {
     mrp: show(v.mrp), g: show(v.fillWeightG), seg: segmentOf(v), box, ppk: num((v.laminate || {}).pouchesPerKg) > 0 ? show(v.laminate.pouchesPerKg) : '', size: show((v.laminate || {}).sizeDesc),
     film: at('film', none.film && !(pm.film.rate > 0)), inner: at('inner', pm.inner && !pm.inner.id && !(pm.inner.rate > 0) && (none.inner || num(pb.pouchesPerBag) <= 1)), outer: at('outer', none.outer && pm.outer && !(pm.outer.rate > 0)), carton: at('carton', none.outer && pm.carton && !(pm.carton.rate > 0)),
@@ -3934,31 +4054,31 @@ function PackEdit({ c: c1, id, part, mode, onFreight }) {
   const c = useMemo(() => (base.length ? withMoves(base) : c1), [c1, base]);
   const v = isNew ? null : c.getPack(id), me = isNew ? part || 'new-pack' : id;
   const stored = useMemo(() => (v ? packToForm(v, c.packing(v), c.getExtra(id)) : inParent ? packToForm(inParent.rec, Costing.create({ ...Store.get().data, packs: [{ ...inParent.rec, id: part }], packing: { ...Store.get().data.packing, links: { [part]: inParent.link || {} } } }).packing({ ...inParent.rec, id: part }), inParent.extra) : null), [c, v, inParent]);
-  const f = draft || stored || blankPack(), product = c.getProduct(v ? v.productId : parent ? parent.id : f.productId);
+  const view = v ? Form.read(draft, stored, PACK_SETS) : null, f = view ? view.f : draft || stored || blankPack(), product = c.getProduct(v ? v.productId : parent ? parent.id : f.productId);
 
   const seg0 = segmentOf({ mrp: typed(f.mrp) || 0 });
   const count = (x) => (x.box ? typed(x.n) || 0 : (oneBag(x) ? 1 : typed(x.a) || 0) * (typed(x.b) || 0));
   const set = (patch) => {
     let n = { ...f, ...patch };
     if (count(n) !== count(f) && n.toys.some((t) => t.every)) n = { ...n, toys: n.toys.map((t) => (t.every ? { ...t, qty: String(count(n)) } : t)) }; // a toy in every pouch follows the number of pouches
-    setDraft(stored && Changes.same(n, stored) ? null : n);
+    setDraft(v ? Form.write(draft, stored, n, PACK_SETS) : stored && Changes.same(n, stored) ? null : n);
   };
   const setMrp = (mrp) => set({ mrp, ...(f.seg && f.seg !== seg0 ? {} : { seg: segmentOf({ mrp: typed(mrp) || 0 }) }) }); // the size group follows the MRP until another one is chosen by hand
   const rec = { ...formToPack(f, v || (inParent && inParent.rec), product), id: me }, byPack = c.set.labour === 'pack', link = formLink(f), mark = Costing.packMark(rec);
   // ----- what is wrong (red boxes) and what is still empty
   const amount = (k, min = 0) => { const n = typed(f[k]); return f[k] !== '' && !(min ? n > 0 : n >= 0); }, whole = (k) => f[k] !== '' && !(typed(f[k]) > 0 && Number.isInteger(typed(f[k])));
-  const W = { mrp: amount('mrp', 1), g: amount('g', 1), ppk: amount('ppk', 1), a: whole('a'), b: whole('b'), n: whole('n'), price: amount('price', 1), scheme: amount('scheme') || (typed(f.price) > 0 && typed(f.scheme) >= typed(f.price)), fl: amount('fl'), fo: amount('fo'), wage: byPack && amount('wage') };
+  const W = { mrp: amount('mrp', 1), g: amount('g', 1), ppk: amount('ppk', 1), a: whole('a'), b: whole('b'), n: whole('n'), price: amount('price', 1), scheme: amount('scheme') || (typed(f.price) > 0 && typed(f.scheme) >= typed(f.price)), fl: amount('fl') || !f.fl.trim(), fo: amount('fo') || !f.fo.trim(), wage: byPack && amount('wage') };
   if (f.box) W.a = W.b = false; else W.n = false;
   const toyBad = f.toys.map((t) => [!(typed(t.rate) > 0), !(typed(t.qty) > 0)]), empty = { mrp: 'MRP', g: 'weight', ...(f.film === 'none' ? {} : { ppk: 'pouches per kg' }), ...(f.box ? { n: 'pouches in the carton' } : oneBag(f) ? { b: 'pouches in the bag' } : { a: 'pouches in the inner bag', b: 'bags in the bori' }), price: 'selling price' };
   const blanks = Object.keys(empty).filter((k) => f[k] === ''), slots = f.box ? ['film', 'carton'] : ['film', 'inner', 'outer'], ownRate = (slot) => (v && !!v.carton === f.box ? c.packing(v)[slot] : null);
-  const problem = Object.values(W).some(Boolean) || toyBad.some((t) => t[0] || t[1]) ? 'Correct the red boxes first.' : isNew && blanks.length ? 'Still empty: ' + listed(blanks.map((k) => empty[k])) + '.' : '';
+  const problem = (!f.fl.trim() || !f.fo.trim()) && !Object.keys(W).some((k) => W[k] && (f[k] || '').trim()) ? 'The freight is empty. Type 0 if there is none.' : Object.values(W).some(Boolean) || toyBad.some((t) => t[0] || t[1]) ? 'Correct the red boxes first.' : isNew && blanks.length ? 'Still empty: ' + listed(blanks.map((k) => empty[k])) + '.' : '';
   const red = (k) => W[k] || (tried && blanks.includes(k));
   // ----- the change, and the figures with it
   const moves = [];
   if (v) {
-    const F = ['mrp', 'packingType', 'fillWeightG', 'laminate.sizeDesc', 'laminate.pouchesPerKg', 'sellingPricePerUnit', 'scheme', 'freightLocal', 'freightOutstation', 'carton', 'primaryBag', 'masterBag'];
-    if (f.seg !== stored.seg) F.push('packSegment');
-    if (!Changes.same(f.toys, stored.toys)) F.push('toys', 'toyCostPerPouch');
+    const T = (k) => !Form.alike(f[k], stored[k]), packed = PACKED.some(T) || oneBag(f) !== oneBag(stored), F = Object.keys(PACK_FIELDS).filter(T).flatMap((k) => PACK_FIELDS[k]);
+    if (packed) F.push('packingType', 'carton', 'primaryBag', 'masterBag');
+    if (packed && !T('toys') && list(v.toys).some(noToyRate)) F.push('toys', 'toyCostPerPouch'); // "no toy" was confirmed for the pack as it was packed before
     moves.push(Changes.diff('packs', id, packLabel(c, v), Object.fromEntries(F.map((k) => [k, Changes.get(v, k)])), Object.fromEntries(F.map((k) => [k, Changes.get(rec, k)]))));
     const now = formLink(stored); // compared with what the form showed, so that "nothing there" does not count as a change
     if (!Changes.same(now, link)) moves.push(Changes.diff('links', id, packLabel(c, v), linkOf(id), { ...linkOf(id), ...Object.fromEntries(Object.keys(link).filter((k) => !Changes.same(now[k], link[k]) || f.box !== stored.box).map((k) => [k, link[k]])) }));
@@ -3976,8 +4096,14 @@ function PackEdit({ c: c1, id, part, mode, onFreight }) {
   const lines = () => [['mrp', 'MRP', r], ['g', 'Weight of one pouch', g], ['seg', 'Pack size group', (x) => SEGMENTS[x]], ['box', 'Packed in', (x) => (x ? 'box' : 'bori or bag')], ['film', 'Laminate', typeText], ['ppk', 'Pouches per kg', String], ['size', 'Pouch size', (x) => x || 'none'],
     ...(f.box ? [['carton', 'Carton', typeText], ['n', 'Pouches in the carton', String]] : [['inner', 'Inner bag', typeText], ['a', 'Pouches in the inner bag', String], ['outer', 'Bori or outer bag', typeText], ['b', oneBag(f) ? 'Pouches in the bag' : 'Bags in the bori', String]]),
     ['price', 'Selling price', r], ['scheme', 'Scheme', r], ['fl', 'Freight, local', r], ['fo', 'Freight, outstation', r], ['wage', 'Packing wage', r]].filter(([k]) => !Changes.same(f[k], stored[k]) && !(typed(f[k]) !== '' && typed(f[k]) === typed(stored[k]))).map(([k, t, show1]) => [t, show1(stored[k]) || 'none', show1(f[k]) || 'none']).concat(Changes.same(f.toys, stored.toys) ? [] : [f.toys.length ? 'Toys: ' + f.toys.map((t) => t.qty + ' × ' + RS + t.rate).join(', ') : 'Toys taken out']);
+  const toyText = (l) => l.map((t) => t.qty + ' × ' + RS + t.rate).join(', '), NAMES = { mrp: ['MRP', (x) => r(x.mrp)], g: ['Weight of one pouch', (x) => g(x.g)], seg: ['Pack size group', (x) => SEGMENTS[x.seg]], box: ['Packed in', (x) => (x.box ? 'box of ' + x.n : oneBag(x) ? 'bag of ' + x.b : 'bori ' + x.a + ' × ' + x.b)], film: ['Laminate', (x) => typeText(x.film, 'film')], ppk: ['Pouches per kg', (x) => x.ppk], size: ['Pouch size', (x) => x.size], inner: ['Inner bag', (x) => typeText(x.inner, 'inner')], outer: ['Bori or outer bag', (x) => typeText(x.outer, 'outer')], carton: ['Carton', (x) => typeText(x.carton, 'carton')],
+    price: ['Selling price', (x) => r(x.price)], scheme: ['Scheme', (x) => r(x.scheme)], fl: ['Freight, local', (x) => r(x.fl)], fo: ['Freight, outstation', (x) => r(x.fo)], toys: ['Toys', (x) => toyText(x.toys)], wage: ['Packing wage', (x) => (x.wage === '' ? '' : r(x.wage))] };
   const save = async () => {
     if (problem) return setTried(true);
+    if (v) return askFirst();
+    return saveNow();
+  };
+  const saveNow = async () => {
     if (part) { // it goes into the unsaved product, and is saved together with it
       const k = { id: part, rec: (({ id: x, ...rest }) => rest)(rec), link, extra: byPack && f.wage !== '' ? { ...((inParent || {}).extra || {}), wage: typed(f.wage), wageFor: mark } : (inParent || {}).extra || null };
       const p = drafts.get('product:new'); putDraft('product:new', { ...p, packs: p.packs.some((x) => x.id === part) ? p.packs.map((x) => (x.id === part ? k : x)) : [...p.packs, k] }); setDraft(null); location.hash = '#/products/new'; return;
@@ -3986,6 +4112,7 @@ function PackEdit({ c: c1, id, part, mode, onFreight }) {
     const m = v ? list1 : list1.map((x) => ({ ...x, id: to, ...(x.add ? { add: { ...x.add, id: to } } : {}) }));
     if (await go({ what: v ? packLabel(c, v) : name, kind: 'packs', lines: v ? lines() : ['New pack, ' + packDetail(rec).replace(/\u00a0/g, ' ') + ', ' + RS + price(num(rec.sellingPricePerUnit)) + (f.from ? ', copied from ' + f.from : '')], moves: m }, v ? 'Pack saved' : 'New pack saved', () => setDraft(null)) && !v) location.replace('#/pack/' + to);
   };
+  const [askFirst, clash] = useClash({ rows: view ? formRows(c, NAMES, view.clash, stored, f) : [], done: !!view && view.done, busy, keep: () => setDraft(Form.drop(draft, view.clash)), save: saveNow, drop: () => setDraft(null) });
   const discard = () => { setAsk(''); setDraft(null); if (isNew) location.hash = part ? '#/products/new' : '#/products/' + product.id; };
   const copy = () => { setAsk(''); newPackFor(product.id, { ...stored, from: packLabel(c, v) }); };
   const remove = async () => { setAsk(''); if (await go({ what: packLabel(c, v) + ' removed', kind: 'packs', lines: ['Pack, ' + packDetail(v).replace(/\u00a0/g, ' ')], moves: [Changes.diff('packs', id, packLabel(c, v), { removed: null }, { removed: true })] }, 'Removed', () => setDraft(null))) location.hash = '#/packs'; };
@@ -4006,6 +4133,7 @@ function PackEdit({ c: c1, id, part, mode, onFreight }) {
   const title = isNew ? (part ? (inParent ? 'Pack of ' : 'New pack of ') + product.name : f.from ? 'Copy of ' + f.from : 'New pack of ' + product.name) : packLabel(c, v);
   const saveText = part ? 'Put into the new product' : v ? 'Save pack' : 'Save new pack', askDiscard = () => (draft && isNew ? setAsk('discard') : discard());
   return html`<${Top} title=${title} back=${isNew ? (part ? '#/products/new' : '#/products/' + product.id) : '#/pack/' + id}><${Seg} label="Freight" value=${mode} options=${FREIGHT} onChange=${onFreight} />${v && html`<button type="button" class="btn" onClick=${() => (fresh ? setAsk('copy') : copy())}>Copy this pack</button><button type="button" class="btn bad" onClick=${() => setAsk('remove')}>Remove</button>`}<//>
+    ${view && html`<${News} rows=${formRows(c, NAMES, view.news, draft ? draft.first : stored, stored)} />`}
     <fieldset class="lock" disabled=${busy}><div class="fit"><div class="pf"><div class="cards">
       <section class="card pad"><h2>Pack</h2><div class="fs">${F1('mrp', 'MRP ₹', '1 1 5.5rem', plain)}${F1('g', 'Weight of one pouch, g', '1 1 8.75rem', (x) => plain(x) + ' g')}<${Sel} label="Pack size group" grow="1 1 100%" value=${f.seg || seg0} options=${Object.entries(SEGMENTS)} onChange=${(seg) => set({ seg })} was=${stored && f.seg !== stored.seg && 'Now ' + SEGMENTS[stored.seg]} /></div>
         <div class="row" style="justify-content:space-between;margin-top:.75rem"><span class="small mut">Packed in</span><${Seg} label="Packed in" value=${f.box ? 'box' : 'bori'} options=${[['bori', 'Bori or bag'], ['box', 'Box']]} onChange=${(x) => set({ box: x === 'box' })} /></div></section>
@@ -4020,7 +4148,7 @@ function PackEdit({ c: c1, id, part, mode, onFreight }) {
           <span class="num beside" style="flex:1 1 6.875rem">${sum > 0 ? '= ' + RS + money(sum) + ' per ' + unit : ''}</span><button type="button" class="btn beside" onClick=${() => set({ toys: f.toys.filter((_, j) => j !== i) })}>Take out</button></div>`; })}</section></div>
       <div class="stack"><section class="card pad only-wide"><div class="row" style="gap:.625rem"><h2>${isNew ? 'What it earns' : 'What this changes'}</h2>${changed && html`<${Chip} kind="warn">Not saved<//>`}</div>
           <div class="row" style="margin-top:.75rem;gap:.625rem;align-items:stretch">${result('local', now('local'), L)}${result('out', now('out'), O)}</div>
-          <div style="margin-top:.5rem"><${Line} label=${'Cost of one ' + unit + ', ' + (mode === 'out' ? 'outstation' : 'local')} sub=${was && was.costOk && changed ? 'Now ' + money(was.cost) : ''} value=${money(M.cost)} /><${Line} cls="last" label=${M.ok && below0(M.netGst) ? 'GST to claim' : 'GST to pay'} sub=${M.ok ? 'Approximate. Already ' + (below0(M.netGst) ? 'counted in' : 'taken out of') + ' the ' + (below0(M.profit) ? 'loss' : 'profit') + '.' : ''} value=${M.ok ? money(Math.abs(M.netGst)) : DASH} /></div>
+          <div style="margin-top:.5rem"><${Line} label=${'Cost of one ' + unit + ', ' + (mode === 'out' ? 'outstation' : 'local')} sub=${was && was.costOk && changed ? 'Now ' + money(was.cost) : ''} value=${money(M.cost)} /><${Line} cls="last" label=${M.ok && below0(M.netGst) ? 'GST to claim' : 'GST to pay'} sub=${M.ok ? gstNote(M) : ''} value=${M.ok ? money(Math.abs(M.netGst)) : DASH} /></div>
           ${missing.length > 0 && html`<div class="note bad" style="margin-top:.25rem"><span>${missing.slice(0, 3).join('. ')}.${missing.length > 3 ? ' And ' + (missing.length - 3) + ' more.' : ''}</span></div>`}
           ${problem && (changed || tried) && html`<p class="err" style="margin-top:.5rem">${problem}</p>`}
           <div class="row" style="margin-top:.625rem;gap:.625rem"><button type="button" class="btn pri" style="flex:1" disabled=${busy || !changed || (!!problem && !isNew)} onClick=${save}>${busy ? 'Saving…' : saveText}</button><button type="button" class="btn" disabled=${busy || (!draft && !isNew)} onClick=${askDiscard}>${isNew && !draft ? 'Cancel' : 'Discard'}</button></div></section>
@@ -4028,8 +4156,8 @@ function PackEdit({ c: c1, id, part, mode, onFreight }) {
           ${sell(L) !== null && html`<button type="button" class="link" style="margin-top:.25rem" onClick=${() => set({ price: String(Math.round((mode === 'out' ? sell(O) : sell(L)) * 100) / 100) })}>Use the ${mode === 'out' ? 'outstation' : 'local'} price for this pack</button>`}</section>
         <section class="card pad"><div class="row" style="justify-content:space-between"><h2>Cost of one ${unit}</h2><span class="small mut">${mode === 'out' ? 'Outstation' : 'Local'}</span></div><div style="margin-top:.25rem">
           <${Line} label=${(product.category === 'snacks' ? 'Snack' : 'Namkeen') + (M.kg > 0 ? ', ' + kgText(M.kg) : '')} value=${M.product && M.product.perKg !== null ? money(M.product.perKg * M.kg) : DASH} /><${Line} label="Overheads" value=${M.works.perKg !== null ? money(M.works.perKg * M.kg) : DASH} /><${Line} label="Laminate" value=${M.film > 0 ? money(M.film * M.pouches) : f.film === 'none' ? 'None' : DASH} /><${Line} label=${bags} value=${M.packing > 0 ? money(M.packing) : DASH} />
-          ${M.toys > 0 && html`<${Line} label="Toys" value=${money(M.toys)} />`}${M.wage > 0 && html`<${Line} label="Packing wage" value=${money(M.wage)} />`}<${Line} label="Freight" value=${money(M.freight)} /><${Line} cls="sum" label="Total cost" value=${money(M.cost)} /></div></section></div></div>
-      <div class="bar">${[['local', L], ['out', O]].map(([k, y]) => { const x = now(k); return html`<div key=${k} class=${'mini ' + (y.ok ? c.level(y.profitPct) : 'none')}><span class="small">Profit, ${k === 'out' ? 'outstation' : 'local'}</span><br /><b class="num">${y.ok ? rupees(y.profit) + ' ' + pct(y.profitPct) : 'Hidden'}</b>${x && x.ok && changed ? html` <span class="small num">now ${pct(x.profitPct)}</span>` : ''}</div>`; })}${problem && tried && html`<span class="err" style="flex:1 0 100%">${problem}</span>`}<button type="button" class="btn" disabled=${busy || (!draft && !isNew)} onClick=${askDiscard}>${isNew && !draft ? 'Cancel' : 'Discard'}</button><button type="button" class="btn pri" disabled=${busy || !changed || (!!problem && !isNew)} onClick=${save}>${busy ? 'Saving…' : saveText}</button></div></div></fieldset>${cut}
+          ${(M.toys > 0 || M.lacks.has('toys')) && html`<${Line} label="Toys" value=${M.lacks.has('toys') ? DASH : money(M.toys)} />`}${M.wage > 0 && html`<${Line} label="Packing wage" value=${money(M.wage)} />`}<${Line} label="Freight" value=${M.lacks.has('freight') ? DASH : money(M.freight)} /><${Line} cls="sum" label="Total cost" value=${money(M.cost)} /></div></section></div></div>
+      <div class="bar">${[['local', L], ['out', O]].map(([k, y]) => { const x = now(k); return html`<div key=${k} class=${'mini ' + (y.ok ? c.level(y.profitPct) : 'none')}><span class="small">Profit, ${k === 'out' ? 'outstation' : 'local'}</span><br /><b class="num">${y.ok ? rupees(y.profit) + ' ' + pct(y.profitPct) : 'Hidden'}</b>${x && x.ok && changed ? html` <span class="small num">now ${pct(x.profitPct)}</span>` : ''}</div>`; })}${problem && tried && html`<span class="err" style="flex:1 0 100%">${problem}</span>`}<button type="button" class="btn" disabled=${busy || (!draft && !isNew)} onClick=${askDiscard}>${isNew && !draft ? 'Cancel' : 'Discard'}</button><button type="button" class="btn pri" disabled=${busy || !changed || (!!problem && !isNew)} onClick=${save}>${busy ? 'Saving…' : saveText}</button></div></div></fieldset>${cut}${clash}
     ${sheet && html`<${LaminateBox} size=${f.size} type=${f.film && f.film !== 'none' ? (c.getMat(f.film) || { name: '' }).name : ''} onUse=${(ppk, size) => { setSheet(false); set({ ppk: String(ppk), size }); }} onClose=${() => setSheet(false)} />`}
     ${ask === 'remove' && html`<${Ask} title=${'Remove ' + packLabel(c, v) + '?'} text="The pack leaves all lists. You can bring it back from Changes at any time." yes="Remove" onNo=${() => setAsk('')} onYes=${remove} />`}
     ${ask === 'copy' && html`<${Ask} title="Replace the unsaved pack?" text="Another new pack is not saved yet. This copy will take its place." yes="Replace" onNo=${() => setAsk('')} onYes=${copy} />`}
@@ -4365,6 +4493,7 @@ function DoublesPage({ c, id, mode }) {
 /* =====================================================================
    7g. PAGE: Loading app. Shows where its SKU list differs from the packs, and sends what is ticked
    In the trial it only compares. Sending works in the practice copy, and for real after the switch.
+   The app ticks nothing by itself, because karigar payments are worked out from these weights. Before anything is sent, one question shows every SKU with its old and new weight.
    ===================================================================== */
 const clock = (at) => new Date(at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
 const SKU_WHAT = { weightPerUnitKg: ['Weight', (x) => kgText(x)], pouchesPerUnit: ['Pouches', (x) => tidy(x)], fillWeightG: ['One pouch', (x) => grams(x)], mrp: ['MRP', (x) => RS + price(x)], productName: ['Product', String], category: ['Group', (x) => cap(String(x))] };
@@ -4382,7 +4511,7 @@ function NameField({ label, value, wrong, onChange }) {
 }
 
 function LoadingPage({ c, st }) {
-  const { skus, skusAt, loading: notes, log } = st.data, can = c.merged, [go, busy, cut] = useChange(), [q, setQ] = useKept('ld.q', ''), [reading, setReading] = useState(false), [problem, setProblem] = useState(''), [open, setOpen] = useState({});
+  const { skus, skusAt, loading: notes, log } = st.data, can = c.merged, [go, busy, cut] = useChange(), [q, setQ] = useKept('ld.q', ''), [reading, setReading] = useState(false), [problem, setProblem] = useState(''), [open, setOpen] = useState({}), [ask, setAsk] = useState(false);
   // What he chose: tick { key: true or false }, name { pack: text }, link { SKU: pack }, make { pack: SKU it takes the place of }. Everything else is worked out.
   const NONE = { tick: {}, name: {}, link: {}, make: {} }, [pick, setPick] = useKept('ld.pick', NONE), set = (part, key, value) => setPick({ ...pick, [part]: { ...pick[part], [key]: value } });
   const read = async () => { setReading(true); let ok = true; try { await Store.readLoading(); setProblem(''); } catch (e) { setProblem(e.message); ok = false; } setReading(false); return ok; };
@@ -4391,19 +4520,20 @@ function LoadingPage({ c, st }) {
   const top = html`<${Top} title="Loading app"><span class="small mut" role="status">${reading ? 'Reading the list\u2026' : skusAt ? 'List read at ' + clock(skusAt) : ''}</span><button type="button" class="btn" disabled=${reading} onClick=${read}>Read again</button><${Find} label="Search SKUs" value=${q} onChange=${setQ} /><//>`, bad = problem && html`<div class="note bad" role="alert"><span>${problem}${r ? ' The figures below are from ' + clock(skusAt) + '.' : ''}</span></div>`;
   if (!r) return html`${top}${bad || html`<div class="card empty">Reading the SKU list of the Loading app\u2026</div>`}`;
 
-  const packOf = (id) => c.getPack(id), taken = Loading.names(skus), ticked = (key, first) => (pick.tick[key] === undefined ? first : pick.tick[key]);
+  const packOf = (id) => c.getPack(id), taken = Loading.names(skus), ticked = (key) => !!pick.tick[key];
   /* SKUs without a pack: the choice, and whether it is confirmed */
-  const free = r.free.map((f) => { const first = f.picks[0], own = pick.link[f.s.id], to = own === '?' ? '' : own !== undefined && (own === '' || packOf(own)) ? own : first ? first.v.id : ''; return { ...f, to, asks: own === '?', on: !!to && ticked('l' + f.s.id, own ? true : !!first && first.sure), first }; });
+  const free = r.free.map((f) => { const first = f.picks[0], own = pick.link[f.s.id], to = own === '?' ? '' : own !== undefined && (own === '' || packOf(own)) ? own : first ? first.v.id : ''; return { ...f, to, asks: own === '?', on: !!to && ticked('l' + f.s.id), first }; });
   const wanted = new Map(); for (const f of free) if (f.on) wanted.set(f.to, (wanted.get(f.to) || 0) + 1);
   const linking = new Set(free.filter((f) => f.on || (f.first && f.first.sure && f.to === f.first.v.id)).map((f) => f.to)); // such a pack is not offered as new
   /* packs for a new SKU: those that Loading does not have, and those whose count has changed */
   const made = r.diff.filter((d) => ['count', 'unit'].includes(d.stop) && pick.make[d.v.id] === d.s.id).map((d) => ({ v: d.v, w: d.w, old: d.s, name: Loading.nameFor(d.w, taken) }));
-  const fresh = [...made, ...r.fresh.filter((f) => !linking.has(f.v.id))].map((f) => ({ ...f, text: pick.name[f.v.id] === undefined ? f.name : pick.name[f.v.id], on: ticked('a' + f.v.id, !!f.old || !!f.lost) }));
+  const fresh = [...made, ...r.fresh.filter((f) => !linking.has(f.v.id))].map((f) => ({ ...f, text: pick.name[f.v.id] === undefined ? f.name : pick.name[f.v.id], on: ticked('a' + f.v.id) }));
   const count = new Map(); for (const f of fresh) if (f.on) { const k = Loading.plain(f.text); count.set(k, (count.get(k) || 0) + 1); }
   const nameFault = (f) => (!f.on ? '' : !f.text.trim() ? 'A name is missing' : !f.lost && taken.has(Loading.plain(f.text)) ? 'There is an SKU with this name' : count.get(Loading.plain(f.text)) > 1 ? 'Two SKUs would have this name' : '');
-  const diff = r.diff.filter((d) => pick.make[d.v.id] !== d.s.id).map((d) => ({ ...d, on: !d.stop && ticked('u' + d.s.id, !d.loose) }));
+  const diff = r.diff.filter((d) => pick.make[d.v.id] !== d.s.id).map((d) => ({ ...d, on: !d.stop && ticked('u' + d.s.id) }));
   const upd = diff.filter((d) => d.on), add = fresh.filter((f) => f.on), lnk = free.filter((f) => f.on), total = upd.length + add.length + lnk.length, faults = add.filter(nameFault).length + lnk.filter((f) => wanted.get(f.to) > 1).length;
   const send = async () => {
+    setAsk(false);
     // The moves hold what he saw. The list is then read once more, and if one of these figures is another one there by now, nothing is sent.
     const moves = Loading.moves(st.data, c, { update: upd.map((d) => d.s.id), link: lnk.map((f) => ({ sku: f.s.id, pack: f.to })), add: add.map((f) => ({ pack: f.v.id, name: f.text, old: f.old && f.old.id, id: f.lost && f.lost.id })) }, today());
     const l = [...upd.flatMap((d) => d.lines.map(([f, was, now]) => [d.s.name, SKU_WHAT[f][0] + ' ' + skuText(f, was), skuText(f, now)])), ...add.map((f) => 'New: ' + f.text.trim() + ', ' + kgText(f.w.set.weightPerUnitKg)), ...lnk.map((f) => f.s.name + ' linked to ' + packLong(c, packOf(f.to)))];
@@ -4413,6 +4543,7 @@ function LoadingPage({ c, st }) {
   /* ---------- the three lists ---------- */
   const MANY = 12, some = (key, l) => (open[key] || q ? l : l.slice(0, MANY)), more = (key, l, what) => l.length > MANY && !q && html`<p style="padding:.625rem 1rem .75rem;border-top:1px solid var(--line)"><button type="button" class="link" onClick=${() => setOpen({ ...open, [key]: !open[key] })}>${open[key] ? 'Show only the first ' + MANY : 'Show all ' + l.length + ' ' + what}</button></p>`;
   const tick = (key, on, label, off, span = 1) => html`<td class="tk" rowspan=${span}>${!off && html`<input type="checkbox" class="tick" aria-label=${label} checked=${on} onChange=${() => set('tick', key, !on)} />`}</td>`;
+  const plainOnes = (l) => l.filter((d) => !d.stop && !d.loose && !d.back), allOn = (l) => l.length > 0 && l.every((d) => d.on), tickAll = (l) => { const t = { ...pick.tick }, on = !allOn(l); l.forEach((d) => { t['u' + d.s.id] = on; }); setPick({ ...pick, tick: t }); };
   const head = (title, n, what) => html`<div class="head"><h2>${title}</h2><div class="grow"></div><span class="small mut">${plural(n, what)}</span></div>`;
   const find = (...t) => has(t.join(' '), q), dRows = diff.filter((d) => find(d.s.name, packLong(c, d.v))), sRows = r.same.filter((d) => find(d.s.name, packLong(c, d.v))), nRows = fresh.filter((f) => find(f.text, packLong(c, f.v))), fRows = free.filter((f) => find(f.s.name, f.to ? packLong(c, packOf(f.to)) : ''));
   // One row for each figure that differs: [what, in Loading, new, long text]
@@ -4424,14 +4555,21 @@ function LoadingPage({ c, st }) {
   const chooser = (f) => (f.asks ? html`<${SearchPick} label=${'Pack for ' + f.s.name} empty="No pack matches." items=${spare.map((v) => ({ id: v.id, name: packName(c, v), note: grams(v.fillWeightG) + ', ' + packedAs(v) }))} onPick=${(x) => setPick({ ...pick, link: { ...pick.link, [f.s.id]: x.id }, tick: { ...pick.tick, ['l' + f.s.id]: true } })} />`
     : html`<select class="inp low" aria-label=${'Pack in Costing for ' + f.s.name} value=${f.to} onChange=${(e) => { const x = e.target.value; if (x === '-') { e.target.value = f.to; markSku('skip', f.s.id, true, 'Marked as not in Costing.'); } else setPick({ ...pick, link: { ...pick.link, [f.s.id]: x }, tick: { ...pick.tick, ['l' + f.s.id]: x !== '' && x !== '?' } }); }}>
         <option value="">Choose a pack</option>${[...f.picks.map((p) => p.v), ...(f.to && !f.picks.some((p) => p.v.id === f.to) ? [packOf(f.to)] : [])].map((v) => html`<option key=${v.id} value=${v.id}>${packLong(c, v)}</option>`)}<option value="?">Another pack\u2026</option><option value="-">Not in Costing</option></select>`);
+  // The last question before sending: every SKU with its weight in Loading and the new one. A guessed match of names shows here, too.
+  const kg = (x) => (num(x) > 0 ? kgText(num(x)) : DASH), other = (d) => d.lines.filter((x) => x[0] !== 'weightPerUnitKg').map(([f, was, now]) => SKU_WHAT[f][0] + ' ' + skuText(f, was) + ' \u2192 ' + skuText(f, now)).join(', ');
+  const last = [...upd.map((d) => [d.s.name, d.s.weightPerUnitKg, d.w.set.weightPerUnitKg, other(d)]), ...lnk.map((f) => [f.s.name, f.s.weightPerUnitKg, Loading.want(c, packOf(f.to)).set.weightPerUnitKg, 'gets linked to ' + packLong(c, packOf(f.to))]), ...add.map((f) => [f.text.trim(), null, f.w.set.weightPerUnitKg, 'new SKU for ' + packLong(c, f.v)])];
+  const changed = last.filter((x) => Math.abs(num(x[1]) - num(x[2])) >= 0.0005).length;
+  const question = ask && total > 0 && !faults && html`<${Pop} wide title=${'Send ' + plural(total, 'SKU') + ' to Loading?'} onClose=${() => setAsk(false)}><p>${changed ? html`<strong>${changed === total ? (total === 1 ? 'It gets' : 'All of them get') : changed + ' of them get' + (changed === 1 ? 's' : '')} a new weight.</strong> New entries and karigar payments are worked out from it.` : 'No weight changes.'}${st.practice ? ' In this practice copy nothing is really sent.' : ''}</p>
+      <div class=${last.length > 6 ? 'long' : ''}><table class="t low flat plain"><thead><tr><th scope="col">SKU</th><th scope="col" class="r">Weight now</th><th scope="col" class="r">New weight</th></tr></thead><tbody>${last.map(([name, was, now, more], i) => { const same = Math.abs(num(was) - num(now)) < 0.0005; return html`<tr key=${i}><th scope="row" class="wrap">${name}${more && html`<div class="small mut">${more}</div>`}</th><td class="r">${kg(was)}</td><td class="r">${same ? html`<span class="mut">the same</span>` : html`<b>${kg(now)}</b>`}</td></tr>`; })}</tbody></table></div>
+      <div class="row"><div class="grow"></div><button type="button" class="btn" onClick=${() => setAsk(false)}>Cancel</button><button type="button" class="btn pri" onClick=${send}>Yes, send ${total === 1 ? 'it' : 'these ' + total}</button></div><//>`;
   const left = r.left, hidden = left.skip + left.leave;
   const sent = [...(log || [])].reverse().filter((e) => e.kind === 'loading' && !e.undo && !Changes.undone(log).has(e.id)), n = (l, one, many) => (l ? l + ' ' + (l === 1 ? one : many) : '');
   const say3 = [upd.length && plural(upd.length, 'SKU changes', 'SKUs change'), add.length && n(add.length, 'is new', 'are new'), lnk.length && n(lnk.length, 'gets linked', 'get linked')].filter(Boolean), heavier = upd.some((d) => d.lines.some((x) => x[0] === 'weightPerUnitKg')) || lnk.length > 0;
   return html`${top}${bad}
     <div class="fit"><div class="split wide-left free"><div class="stack">
-      <section class="card tbl">${head('Different in Loading', diff.length, 'SKU')}${dRows.length > 0 && html`<table class="t flat ld"><thead><tr>${can && html`<th scope="col" class="tk"><span class="small"></span></th>`}<th scope="col">SKU in Loading</th><th scope="col">What</th><th scope="col" class="r">In Loading</th><th scope="col" class="r">New</th></tr></thead><tbody>
+      <section class="card tbl">${head('Different in Loading', diff.length, 'SKU')}${dRows.length > 0 && html`<table class="t flat ld"><thead><tr>${can && html`<th scope="col" class="tk">${plainOnes(dRows).length > 1 && html`<input type="checkbox" class="tick" aria-label="Tick all without an amber mark" title="Tick all without an amber mark" checked=${allOn(plainOnes(dRows))} onChange=${() => tickAll(plainOnes(dRows))} />`}</th>`}<th scope="col">SKU in Loading</th><th scope="col">What</th><th scope="col" class="r">In Loading</th><th scope="col" class="r">New</th></tr></thead><tbody>
           ${some('diff', dRows).map((d, n, all) => lines(d).map(([what, was, now, text], k, l) => html`<tr key=${d.s.id + ' ' + k} class=${'top' + (k ? ' more' : '') + (k < l.length - 1 ? ' sub' : '') + (n === all.length - 1 ? ' end' : '')}>${k === 0 && html`${can && tick('u' + d.s.id, d.on, 'Send ' + d.s.name, !!d.stop, l.length)}<th scope="row" rowspan=${l.length}><a href=${'#/pack/' + d.v.id}>${d.s.name}</a> <span class="small one">${packShort(d.v)}</span>
-              ${(d.back || d.stop || d.loose) && html`<div class="row" style="gap:.375rem .625rem;margin-top:.25rem">${d.back && html`<${Chip} kind="warn">Sent on ${dateText(new Date(d.back.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}, the old figure is back<//>`}${d.stop === 'missing' ? html`<${Chip} kind="bad">Weight or count is missing in the pack<//>` : (d.stop || d.loose) && html`<${Chip} kind="warn">${d.stop === 'unit' ? 'It is a ' + (d.w.unit === 'box' ? 'box' : 'bag') + ' now' : Loading.parse(d.s.name) ? 'Name says ' + Loading.says(Loading.parse(d.s.name)) : 'Another number of pouches'}<//>`}${can && ['count', 'unit'].includes(d.stop) && html`<button type="button" class="link" onClick=${() => set('make', d.v.id, d.s.id)}>Make a new SKU</button>`}</div>`}</th>`}
+              ${(d.back || d.stop || d.loose) && html`<div class="row" style="gap:.375rem .625rem;margin-top:.25rem">${d.back && html`<${Chip} kind="warn">Sent on ${dateText(new Date(d.back.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}, the old figure is back<//>`}${d.stop === 'missing' ? html`<${Chip} kind="bad">Weight or count is missing in the pack<//>` : (d.stop || d.loose) && html`<${Chip} kind="warn">${d.stop === 'unit' ? 'It is a ' + (d.w.unit === 'box' ? 'box' : 'bag') + ' now' : Loading.parse(d.s.name) ? 'Name says ' + Loading.says(Loading.parse(d.s.name)) : 'Another number of pouches'}<//>`}${can && ['count', 'unit'].includes(d.stop) && html`<button type="button" class="link" onClick=${() => setPick({ ...pick, make: { ...pick.make, [d.v.id]: d.s.id }, tick: { ...pick.tick, ['a' + d.v.id]: true } })}>Make a new SKU</button>`}</div>`}</th>`}
             <td>${what}</td><td class=${'r mut' + (text ? ' wrap' : '')}>${was}</td><td class=${'r' + (text ? ' wrap' : '')}><b>${now}</b></td></tr>`))}</tbody></table>`}${more('diff', dRows, 'SKUs')}
         ${r.same.length > 0 && html`<div class="same"><span>${diff.length ? plural(r.same.length, 'more SKU is', 'more SKUs are') + ' the same in both apps.' : 'All ' + r.same.length + ' linked SKUs are the same in both apps.'}</span><button type="button" class="link" onClick=${() => setOpen({ ...open, same: !open.same })}>${open.same ? 'Hide them' : 'Show them'}</button></div>`}
         ${(open.same || q) && sRows.length > 0 && html`<table class="t flat ld"><tbody>${sRows.map((d) => html`<tr key=${d.s.id}><th scope="row"><a href=${'#/pack/' + d.v.id}>${d.s.name}</a> <span class="small one">${packShort(d.v)}</span></th><td class="r">${kgText(num(d.s.weightPerUnitKg))}</td></tr>`)}</tbody></table>`}
@@ -4439,18 +4577,18 @@ function LoadingPage({ c, st }) {
       ${fresh.length > 0 && html`<section class="card tbl">${head('Not in Loading yet', fresh.length, 'pack')}${nRows.length > 0 && html`<table class="t flat ld"><thead><tr>${can && html`<th scope="col" class="tk"><span class="small"></span></th>`}<th scope="col">Pack in Costing</th><th scope="col" class=${can ? 'nm' : ''}>${can ? 'Name for the new SKU' : 'Packed as'}</th><th scope="col" class="r">Weight</th><th scope="col" class="tk"><span class="small"></span></th></tr></thead><tbody>
           ${some('fresh', nRows).map((f) => { const wrong = nameFault(f); return html`<tr key=${f.v.id}>${can && tick('a' + f.v.id, f.on, 'Send ' + packLabel(c, f.v))}<th scope="row"><a href=${'#/pack/' + f.v.id}>${packName(c, f.v)}</a> <span class="small one">${grams(f.v.fillWeightG)}</span>${f.lost && html`<div style="margin-top:.25rem"><${Chip} kind="warn">Was sent on ${dateText(new Date(f.lost.at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}, then lost in Loading<//></div>`}${f.old && html`<div class="small mut">In place of ${f.old.name}</div>`}</th>
             <td style=${can ? '' : 'white-space:nowrap'}>${!can ? packedAs(f.v) : f.lost ? f.name : !f.on ? html`<span class="mut">${f.text}</span>` : html`<${NameField} label=${'Name for the new SKU, ' + packLabel(c, f.v)} value=${f.text} wrong=${wrong} onChange=${(x) => set('name', f.v.id, x)} />${wrong && html`<p class="err small" style="margin-top:.25rem">${wrong}</p>`}`}</td><td class="r">${kgText(f.w.set.weightPerUnitKg)}</td>
-            <td class="tk">${f.old ? html`<button type="button" class="x" aria-label=${'Take ' + packLabel(c, f.v) + ' back'} title="Take back" onClick=${() => set('make', f.v.id, null)}>\u00d7</button>` : html`<button type="button" class="x" aria-label=${'Leave ' + packLabel(c, f.v) + ' out'} title="Leave out: this pack is not to go to Loading" onClick=${() => markSku('leave', f.v.id, true, 'Left out.')}>\u00d7</button>`}</td></tr>`; })}</tbody></table>`}${more('fresh', nRows, 'packs')}</section>`}
+            <td class="tk">${f.old ? html`<button type="button" class="x" aria-label=${'Take ' + packLabel(c, f.v) + ' back'} title="Take back" onClick=${() => setPick({ ...pick, make: { ...pick.make, [f.v.id]: null }, tick: { ...pick.tick, ['a' + f.v.id]: false } })}>\u00d7</button>` : html`<button type="button" class="x" aria-label=${'Leave ' + packLabel(c, f.v) + ' out'} title="Leave out: this pack is not to go to Loading" onClick=${() => markSku('leave', f.v.id, true, 'Left out.')}>\u00d7</button>`}</td></tr>`; })}</tbody></table>`}${more('fresh', nRows, 'packs')}</section>`}
       ${free.length > 0 && html`<section class="card tbl">${head('SKUs without a pack', free.length, 'SKU')}${fRows.length > 0 && html`<table class="t flat ld"><thead><tr>${can && html`<th scope="col" class="tk"><span class="small"></span></th>`}<th scope="col">SKU in Loading</th><th scope="col">Pack in Costing</th>${!can && html`<th scope="col"><span class="small"></span></th>`}</tr></thead><tbody>
           ${some('free', fRows).map((f) => { const twice = f.on && wanted.get(f.to) > 1; return html`<tr key=${f.s.id}>${can && tick('l' + f.s.id, f.on, 'Link ' + f.s.name, !f.to)}<th scope="row">${f.s.name}${f.gone && html`<div class="small mut">Its pack is no longer in Costing</div>`}</th><td class=${can ? 'wide' : ''}>${can ? chooser(f) : f.first ? html`${packLong(c, f.first.v)}<div class="small mut">${f.first.sure ? 'Best match' : 'Similar, not sure'}</div>` : html`<span class="mut">None found</span>`}${can && !f.asks && html`<div class="small mut" style="margin-top:.25rem">${f.to ? (pick.link[f.s.id] ? 'Your choice' : f.first.sure ? 'Best match' : 'Similar, not sure') + ': ' + packShort(packOf(f.to)) + ', ' + packedAs(packOf(f.to)) : f.first ? 'No pack chosen' : 'None found'}</div>`}${twice && html`<p class="err small" style="margin-top:.25rem">Chosen for two SKUs</p>`}</td>${!can && html`<td class="r"><button type="button" class="link small" onClick=${() => markSku('skip', f.s.id, true, 'Marked as not in Costing.')}>Not in Costing</button></td>`}</tr>`; })}</tbody></table>`}${more('free', fRows, 'SKUs')}</section>`}
       ${q && !dRows.length && !sRows.length && !nRows.length && !fRows.length && html`<div class="card empty">Nothing matches \u201c${q}\u201d.</div>`}
       ${(hidden > 0 || left.bare > 0 || left.off > 0) && html`<div class="small mut" style="padding:0 .25rem;display:grid;gap:.25rem">${hidden > 0 && html`<div>${[n(left.skip, 'SKU is marked as \u201cNot in Costing\u201d', 'SKUs are marked as \u201cNot in Costing\u201d'), n(left.leave, 'pack is left out', 'packs are left out')].filter(Boolean).join(', ')}. <button type="button" class="link small" onClick=${() => setOpen({ ...open, left: !open.left })}>${open.left ? 'Hide' : 'Show'}</button></div>`}
         ${left.bare > 0 && html`<div>${n(left.bare, 'pack has', 'packs have')} no weight or no count yet, so ${left.bare === 1 ? 'it is' : 'they are'} not offered.</div>`}${left.off > 0 && html`<div>${n(left.off, 'SKU is', 'SKUs are')} switched off in Loading and not compared.</div>`}</div>`}
       ${open.left && hidden > 0 && html`<section class="card tbl"><table class="t flat ld"><tbody>${skus.filter((s) => ((notes.skip || {})[s.id] || {}).on && !packOf(s.costingVariantId)).map((s) => html`<tr key=${'s' + s.id}><th scope="row">${s.name}</th><td class="mut">${notes.skip[s.id].by ? 'Replaced by ' + notes.skip[s.id].by : 'Not in Costing'}</td><td class="r"><button type="button" class="link small" onClick=${() => markSku('skip', s.id, false, 'It is in the list again.')}>Bring back</button></td></tr>`)}${c.packs.filter((v) => ((notes.leave || {})[v.id] || {}).on).map((v) => html`<tr key=${'v' + v.id}><th scope="row">${packLabel(c, v)}</th><td class="mut">Left out</td><td class="r"><button type="button" class="link small" onClick=${() => markSku('leave', v.id, false, 'It is in the list again.')}>Bring back</button></td></tr>`)}</tbody></table></section>`}</div>
-      <div class="stack stick">${can ? html`<section class="card pad"><div class="row"><h2>What this changes</h2><div class="grow"></div><span class="small mut">${plural(total, 'SKU')}</span></div><p style="margin:.375rem 0 .25rem" role="status"><strong>${total ? listed(say3) + '.' : 'Nothing is ticked.'}</strong></p>
+      <div class="stack stick">${can ? html`<section class="card pad"><div class="row"><h2>What this changes</h2><div class="grow"></div><span class="small mut">${plural(total, 'SKU')}</span></div><p style="margin:.375rem 0 .25rem" role="status"><strong>${total ? listed(say3) + '.' : 'Nothing is ticked.'}</strong>${total ? '' : ' Tick what you want to send. The app ticks nothing by itself.'}</p>
           ${total > 0 && html`${heavier && html`<${Line} label="New entries and karigar payment" value="new weight" /><${Line} label="Entries made since August 2026" value="keep their weight" />`}${add.length > 0 && html`<${Line} label="Namkeen or snacks for new SKUs" value="choose it in Loading" />`}${add.some((f) => f.old) && html`<${Line} label="SKU with the old count" value="stays for the old bags" />`}<${Line} label="SKU names in Loading" value="not changed" /><${Line} label="Costs and profits" value="not sent" cls="last" /><p class="small mut" style="margin-top:.375rem">Each Loading computer takes it over at its next login.</p>`}
-          ${faults > 0 && html`<p class="err" style="margin-top:.5rem">Correct the red ${faults === 1 ? 'line' : 'lines'} first.</p>`}<div class="row" style="gap:.625rem;margin-top:.75rem"><button type="button" class="btn pri" style="flex:1" disabled=${busy || reading || !total || faults > 0} onClick=${send}>${busy ? 'Sending\u2026' : 'Send to Loading'}</button><button type="button" class="btn" disabled=${busy || Changes.same(pick, NONE)} onClick=${() => setPick(NONE)}>Discard</button></div></section>`
+          ${faults > 0 && html`<p class="err" style="margin-top:.5rem">Correct the red ${faults === 1 ? 'line' : 'lines'} first.</p>`}<div class="row" style="gap:.625rem;margin-top:.75rem"><button type="button" class="btn pri" style="flex:1" disabled=${busy || reading || !total || faults > 0} onClick=${() => setAsk(true)}>${busy ? 'Sending\u2026' : 'Send to Loading'}</button><button type="button" class="btn" disabled=${busy || Changes.same(pick, NONE)} onClick=${() => setPick(NONE)}>Discard</button></div></section>`
         : html`<section class="card pad"><h2>During the trial</h2><p style="margin-top:.375rem">This page only compares. Nothing is sent to the Loading app from here before the switch.</p><p style="margin-top:.5rem">In the <b>practice copy</b> you can try out how sending works. Until the switch, the button \u201cSync to Loading\u201d in the old app goes on doing this.</p></section>`}
-        ${sent.length > 0 && html`<section class="card pad"><div class="row"><h2>Sent before</h2><div class="grow"></div><a class="link" href="#/changes" onClick=${() => { kept['log.kind'] = 'loading'; kept['log.q'] = ''; }}>See in Changes</a></div><div style="margin-top:.25rem">${sent.slice(0, 5).map((e, i) => html`<${Line} key=${e.id} label=${whenText(e.at)} value=${plural(e.moves.filter((m) => m.list === 'skus' && !(m.to && m.to.costingVariantId === null)).length, 'SKU')} cls=${i === Math.min(sent.length, 5) - 1 ? 'last' : ''} />`)}</div></section>`}</div></div></div>${cut}`;
+        ${sent.length > 0 && html`<section class="card pad"><div class="row"><h2>Sent before</h2><div class="grow"></div><a class="link" href="#/changes" onClick=${() => { kept['log.kind'] = 'loading'; kept['log.q'] = ''; }}>See in Changes</a></div><div style="margin-top:.25rem">${sent.slice(0, 5).map((e, i) => html`<${Line} key=${e.id} label=${whenText(e.at)} value=${plural(e.moves.filter((m) => m.list === 'skus' && !(m.to && m.to.costingVariantId === null)).length, 'SKU')} cls=${i === Math.min(sent.length, 5) - 1 ? 'last' : ''} />`)}</div></section>`}</div></div></div>${question}${cut}`;
 }
 
 /* =====================================================================
@@ -4625,7 +4763,7 @@ const FIELD_TEXT = {
   mrp: ['MRP', orDash(exact)], fillWeightG: ['Weight of one pouch', orDash(grams)], packSegment: ['Pack size group', orDash((x) => SEGMENTS[x] || x)], packed: ['Packed in', (v) => cap(packedAs(v))], toys: ['Toys', toysText], productId: ['Product', (x, c) => (c.getProduct(x) || {}).name || DASH],
   'laminate.ratePerKg': ['Laminate, own rate', orDash(exact)], 'laminate.pouchesPerKg': ['Pouches per kg', orDash(tidy)], 'laminate.sizeDesc': ['Pouch size', orDash(short)], 'primaryBag.ratePerBag': ['Inner bag, own rate', orDash(exact)], 'primaryBag.sizeDesc': ['Size of the inner bag', orDash(short)], 'masterBag.ratePerBag': ['Bori or outer bag, own rate', orDash(exact)], 'masterBag.sizeDesc': ['Size of the bori or outer bag', orDash(short)],
   'carton.rate': ['Carton, own rate', orDash(exact)], 'carton.type': ['Carton, kind', orDash(short)], 'carton.sizeDesc': ['Size of the carton', orDash(short)], sellingPricePerUnit: ['Selling price', orDash(exact)], scheme: ['Scheme', orDash(exact)], freightLocal: ['Freight, local', orDash(exact)], freightOutstation: ['Freight, outstation', orDash(exact)],
-  ...Object.fromEntries(Object.keys(SLOTS).map((s) => [s, [SLOTS[s][0], (x, c) => (!x ? 'own rate' : x === 'none' ? 'none' : (c.getMat(x) || { name: 'removed type' }).name)]])), wage: ['Packing wage', orDash(exact)], none: ['Marked as without laminate or bag', (x) => (x && Object.keys(x).length ? 'yes' : 'no')],
+  ...Object.fromEntries(Object.keys(SLOTS).map((s) => [s, [SLOTS[s][0], (x, c) => (!x ? 'own rate' : x === 'none' ? 'none' : (c.getMat(x) || { name: 'removed type' }).name)]])), wage: ['Packing wage', orDash(exact)], zeroRateOk: ['Marked as free', (x) => (x ? 'yes' : 'no')], zeroGstOk: ['0% GST confirmed', (x) => (x ? 'yes' : 'no')], none: ['Marked as without laminate, bag or toy', (x) => (x && Object.keys(x).length ? 'yes' : 'no')],
   ...Object.fromEntries(OVER.map(([k, t]) => [k, [t, orDash(exact)]])), ...Object.fromEntries(FIELDS.map((k) => [k, [FIELD_NAMES[k], (x) => (WORDS.includes(k) ? cap(FIELD_WORDS[x] || String(x)) : Costing.isBlank(x) ? DASH : ['karigar', 'snackWage'].includes(k) ? exact(x) : tidy(num(x)) + '%')]])),
 };
 // The rows of an entry as [what, then, now]. A difference that cannot be seen in the texts is left out.
@@ -4666,7 +4804,7 @@ function tablesBook(c, log) {
 const daysAgo = (at) => Math.round((new Date(today()) - new Date(new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))) / 864e5);
 function lastBackup(own) { // [text, does it need one?]
   const at = (own || {}).at, n = at ? daysAgo(at) : null;
-  return [!at ? 'No backup file yet' : 'Last one ' + (n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'), !at || n > 30];
+  return [!at ? 'No backup file yet' : 'Last one ' + (n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'), !at || n > 7]; // once a week, because it is the only copy outside the database
 }
 function saveBackup(st) { // always the real data, never a practice copy
   const d = new Date(), two = (n) => String(n).padStart(2, '0');
@@ -4674,6 +4812,10 @@ function saveBackup(st) { // always the real data, never a practice copy
   if (saveFile('Maruti Costing backup ' + today() + ' ' + two(d.getHours()) + '-' + two(d.getMinutes()) + '.json', JSON.stringify(Backup.make(Store.real(), st.user ? st.user.email : '')), 'application/json')) Store.note('backup', () => ({ at: Date.now() })).then(() => say('Backup file saved. Put a copy on Google Drive too.'), () => say('The file is saved. Only its date could not be noted.'));
 }
 const lower = (s) => s.replace(/^(Today|Yesterday)/, (x) => x.toLowerCase());
+const Lost = () => html`<section class="card pad"><details><summary style="cursor:pointer;font-weight:600">If the database is ever lost</summary><ol class="small" style="margin:.625rem 0 0;padding-left:1.25rem;display:grid;gap:.375rem">
+    <li>Do not change anything in Firebase. Keep your newest backup file ready.</li><li>Is the whole Firebase project gone, so that you cannot log in any more? Then a new project and its address in this app come first. Ask Claude for help with that.</li>
+    <li>Publish the rules of the switch, log in, and do the steps under Settings, Switch. With an empty database that is quick.</li><li>On this page press \u201cCompare with a file\u201d and choose the backup file. Everything in it shows as removed.</li>
+    <li>Press \u201cShow all entries\u201d, tick all, and press \u201cBring back\u201d. If the app says that it is too much for one step, do it in two parts: first ingredients, packing types and sub-recipes, then the rest.</li><li>Check a few packs against your last price list.</li></ol></details></section>`;
 function BackupPage({ c, st, mode }) {
   const [file, setFile] = useKept('bk.file', null), [ticks, setTicks] = useKept('bk.ticks', {}), [q, setQ] = useKept('bk.q', ''), [all, setAll] = useState(false), [reading, setReading] = useState(''), [problem, setProblem] = useState(''), [go, busy, cut] = useChange(), chooser = useRef();
   const real = Store.real(), [last, old] = lastBackup(real.backup), can = c.merged, before = st.practice ? st.live : st.data.merged ? null : st.data;
@@ -4712,12 +4854,13 @@ function BackupPage({ c, st, mode }) {
   return html`<${Top} title="Backup" back="#/settings"><button type="button" class="btn" onClick=${() => saveFile('Maruti Costing tables ' + today() + '.xlsx', tablesBook(c, st.data.log || []), EXCEL) && say('Excel file saved')}>Tables for Excel</button><//>
     <div class="fit"><div class="split free bk"><div class="stack">
       <section class="card pad"><div class="row" style="justify-content:space-between;gap:.25rem .75rem"><h2>Backup file</h2>${!st.practice && html`<span class=${'small ' + (old ? 't-warn' : 'mut')} style=${old ? 'font-weight:600' : ''}>${last}</span>`}</div>
-        <p style="margin-top:.375rem">One file with everything. Save it on Google Drive too, in case the database itself is lost.</p>${st.practice && html`<p class="small mut" style="margin-top:.375rem">The file always holds your real data. To save one, close the practice copy.</p>`}
+        <p style="margin-top:.375rem">All rates, recipes, packs, packing materials, overheads and settings in one file. Save one every week, on Google Drive too. It is the only copy outside the database.</p><p class="small mut" style="margin-top:.375rem">Not in it: the SKU list of the Loading app, and changes older than the newest 100.</p>${st.practice && html`<p class="small mut" style="margin-top:.375rem">The file always holds your real data. To save one, close the practice copy.</p>`}
         <div class="row" style="gap:.625rem;margin-top:.75rem"><button type="button" class="btn pri" disabled=${st.practice} onClick=${() => saveBackup(st)}>Save backup file</button><button type="button" class="btn" disabled=${!!reading} onClick=${() => chooser.current.click()}>${reading === 'file' ? 'Reading\u2026' : 'Compare with a file'}</button><input type="file" hidden accept=".json,.zip,application/json,application/zip" aria-label="Backup file to compare with" ref=${chooser} onChange=${open} /></div>
         ${problem && html`<p class="err" role="alert" style="margin-top:.625rem">${problem}</p>`}</section>
       ${!st.main ? html`<section class="card pad"><h2>Daily copies</h2><p style="margin-top:.375rem">They start with the switch. From then on the app makes a copy by itself at the first login of a day, and keeps it for a month.</p></section>`
         : html`<section class="card tbl"><div class="head"><h2>Daily copies</h2><div class="grow"></div><span class="small mut">kept for a month</span></div>${!days.length ? html`<p class="mut" style="padding:0 1rem .875rem">The first one is made in a moment.</p>` : html`<table class="t low flat rep"><thead><tr><th scope="col">State of</th><th scope="col" class="r">Changes since</th><th scope="col"><span class="hid">Compare</span></th></tr></thead><tbody>${days.map((d) => { const here = file && file.slot === d.slot && file.at === d.at; return html`<tr key=${d.slot} aria-selected=${String(!!here)}><td>${here ? html`<b>${whenText(d.at)}</b>` : whenText(d.at)}</td><td class="r">${since(d)}</td><td class="r">${here ? html`<span class="mut">Shown</span>` : html`<button type="button" class="link" disabled=${!!reading} onClick=${() => openCopy(d)}>${reading === d.slot ? 'Reading\u2026' : 'Compare'}</button>`}</td></tr>`; })}</tbody></table>`}
-          <p class="small mut" style="padding:.625rem 1rem .75rem;border-top:1px solid var(--line)">The app makes them by itself, at the first login of a day.</p></section>`}</div>
+          <p class="small mut" style="padding:.625rem 1rem .75rem;border-top:1px solid var(--line)">The app makes them by itself, at the first login of a day. They help after a wrong change. If the database itself is lost, only your backup file helps.</p></section>`}
+      <${Lost} /></div>
       <div class="stack">${!file ? html`<section class="card pad"><h2>Compare and bring back</h2><p style="margin-top:.375rem">Choose ${st.main ? 'a daily copy or ' : ''}a backup file. The app shows what is different now: rates, recipes, products, packs, packing materials, overheads and settings. A backup file of the old app works too.</p>${!can && html`<p style="margin-top:.5rem">During the trial it only compares. In the <b>practice copy</b> you can bring entries back, to try it out.</p>`}</section>`
         : html`<section class="card tbl"><div class="head"><h2>Different from ${when}</h2><div class="grow"></div>${(entries.length > 12 || q) && html`<${Find} label="Search" value=${q} onChange=${setQ} />`}<span class="small mut">${plural(entries.length, 'entry', 'entries')}</span></div>
           <p class="small mut" style="padding:0 1rem .5rem">${file.name}${file.old ? ', a backup of the old app' : ''}. It holds ${(({ ingredients: i, subRecipes: s, products: p, packs: k }) => plural(i, 'ingredient') + ', ' + plural(s, 'sub-recipe') + ', ' + plural(p, 'product') + ', ' + plural(k, 'pack'))(Backup.count(file.data))}.</p>
@@ -4732,8 +4875,8 @@ function BackupPage({ c, st, mode }) {
 /* =====================================================================
    7j. PAGE: Switch to this app, opened from Settings. The four steps, one after the other, and the way back
    ===================================================================== */
-// The last check of the whole app comes before the switch. Until it is done, steps 3 and 4 stay closed. With the sample data everything can be tried out.
-const SWITCH_OPEN = false;
+// Open since version 10, after a third-party review of the whole app. With false, steps 3 and 4 can only be looked at, and tried out with the sample data.
+const SWITCH_OPEN = true;
 
 // The database rules after the switch. They are put together here, because the login must not stand in this public file.
 const MAIN_LISTS = ['costing_ingredients', 'costing_subRecipes', 'costing_products', 'costing_packs', 'costing_packExtras', 'costing_settings', 'costing_changes', 'costing_copies'];
@@ -4749,7 +4892,9 @@ service cloud.firestore {
     }
 
     // The lists of the app. Records can be read, added and changed, but never deleted.
-${MAIN_LISTS.map((l) => `    match /${l}/{id} { allow read, create, update: if costingApp(); }`).join('\n')}
+${MAIN_LISTS.filter((l) => l !== 'costing_changes').map((l) => `    match /${l}/{id} { allow read, create, update: if costingApp(); }`).join('\n')}
+    // The list of changes: what stands there once can never be altered. Only the very same record may arrive twice, when an answer gets lost on the way.
+    match /costing_changes/{id} { allow read, create: if costingApp(); allow update: if costingApp() && request.resource.data.diff(resource.data).affectedKeys().size() == 0; }
 
     // The lists of the trial. They are needed until the switch is done.
 ${['new_subRecipes', 'new_recipes', 'new_packs', 'new_settings'].map((l) => `    match /${l}/{id} { allow read, write: if costingApp(); }`).join('\n')}
@@ -4789,7 +4934,7 @@ function SwitchPage({ st }) {
     ${!open && html`<div class="note"><span><strong>Not open yet.</strong> The last check of the whole app comes first. Until then you can look at the steps here, and try them out with the sample data.</span></div>`}
     <div class="fit"><div class="split wide-left free"><section class="card steps">
       <${Step} n="1" state=${is(1)} title="The costs stay the same"><p>${proof.off.length ? html`<span class="t-bad">${plural(proof.off.length, 'pack', 'packs')} would show another cost after the switch. Please tell Claude before you go on.</span>` : 'The app has done the switch once on trial, in the memory only. All ' + proof.all + ' packs cost exactly the same afterwards as now.'}</p><//>
-      <${Step} n="2" state=${is(2)} title="Backup file"><p>${saved ? 'Saved today at ' + clock(at) + '.' : 'Save one file with everything, before anything is changed.'}</p>${now === 2 && html`<div class="row"><button type="button" class="btn pri" onClick=${() => saveBackup(st)}>Save backup file</button></div>`}<//>
+      <${Step} n="2" state=${is(2)} title="Backup file"><p>${saved ? 'Saved today at ' + clock(at) + '.' : 'Save one file with all rates, recipes and packs, before anything is changed.'}</p>${now === 2 && html`<div class="row"><button type="button" class="btn pri" onClick=${() => saveBackup(st)}>Save backup file</button></div>`}<//>
       <${Step} n="3" state=${is(3)} title="New database rules"><p>${st.sample ? 'Not needed for the sample data.' : inPlace ? 'They are in place. The old app no longer opens.' : 'Copy the rules. In Firebase open Firestore Database, then Rules. Replace everything there and publish. From then on the old app no longer opens.'}</p>
         ${old && html`<p class="err">This is the login of the old app. Log out, and log in with the login of the new app.</p>`}${!inPlace && rules(open && now === 3)}
         ${said && now === 3 && html`<p class="err" role="alert">${said}</p>`}<//>
@@ -4873,6 +5018,8 @@ function Frame({ st }) {
     if (here && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = here.offsetLeft - nav.offsetLeft - 16;
   }, [route.page, sub]);
   const input = st.data, c = useMemo(() => Costing.create(input), [input]);
+  // A record that was removed elsewhere while its form stood open: what was typed for it goes, too. Otherwise its yellow dot in the menu would stay.
+  useEffect(() => { if (c.merged) for (const k of [...drafts.keys()]) { const [kind, id, more] = k.split(':'), find = { pack: c.getPack, product: c.getProduct, sub: c.getSub }[kind]; if (find && more === undefined && id !== 'new' && !find(id)) putDraft(k, null); } }, [c]);
   // The checks run again after every change of the data. The red number in the menu counts the lines under "Fix first".
   const checks = useMemo(() => Checks.run(c, checkOptions(input, mode)), [c, input, mode]), own = input.checks || {}, red = useMemo(() => Checks.open(checks, own.ok, today(), own.limits).filter((f) => f.level === 'bad').length, [checks, own]);
   const at = MENU.some((m) => m[0] === route.page) ? route.page : 'packs', edits = c.merged; // during the trial, editing pages open only in the practice copy
@@ -4898,7 +5045,7 @@ function Frame({ st }) {
       ${st.practice ? html`<button type="button" class="out" onClick=${closeCopy}>Close practice copy</button>` : !st.only && html`<button type="button" class="out" onClick=${leave}>${st.sample ? 'Close sample' : 'Log out'}</button>`}</aside>
     <main>
       ${st.offline && !st.practice && html`<div class="note warn" role="status"><span><strong>No internet.</strong> The figures are as of ${st.seenAt ? st.seenAt.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : 'the last update'}. Saving is not possible until it is back.${Date.now() - st.offlineSince > 40000 ? ' If your internet is working, reload the page. Your unsaved work is kept.' : ''}</span>${Date.now() - st.offlineSince > 40000 && html`<button type="button" class="btn" onClick=${() => location.reload()}>Reload</button>`}</div>`}
-      ${st.guard === 'open' && html`<div class="note bad"><span>${st.main ? html`<strong>The database rules of the switch are not in place.</strong> The old app works again, and knows nothing of what you save here.` : html`<strong>Safety lock is missing.</strong> This login can also change the old app's data. Use the new app's login, or put the new database rules in place.`}</span></div>`}
+      ${st.guard === 'open' && html`<div class="note bad"><span>${st.main ? html`<strong>The database rules of the switch are not in place, or this is the login of the old app.</strong> Nothing can be saved here until that is put right.` : html`<strong>Safety lock is missing.</strong> This login can also change the old app's data. Use the new app's login, or put the new database rules in place.`}</span></div>`}
       ${st.wasMain && !st.main && html`<div class="note bad"><span><strong>The state before the switch of ${dayText(st.wasMain)}.</strong> The database rules of the trial are in place again, so you see the data of the old app. What was saved here after that day is kept, but not shown.</span></div>`}
       ${st.practice && (st.off || []).length > 0 && html`<div class="note warn"><span>${plural(st.off.length, 'pack shows', 'packs show')} another cost in this practice copy than in your real data: ${listed(st.off.slice(0, 3).map((i) => (c.getPack(i) ? packLabel(c, c.getPack(i)) : 'a removed pack')))}. Please tell Claude.</span></div>`}
       <${Broken} key=${setOf(st) + route.page + sub}>${page()}<//></main>
