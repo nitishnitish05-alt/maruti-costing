@@ -27,6 +27,7 @@
   Version 11, 1 Jan 2027: corrections after the second look. The page Settings keeps a decimal point while it is typed. A long note that was changed in two windows
                           brings a question. A recipe that was only deleted has to obey the rules for recipes when it comes back from a backup. A new, empty database
                           can get its rules from the app.
+  Version 12, 1 Jan 2027: the switch reads the lists back with a limit that the real database accepts (at most 10,000).
   Parts: 1 calculations, 1b changes, 1c double ingredients, 1d checks, 1e Loading app, 1f files, 1g backup, 2 sample data, 3 login and data, 4 screen parts, 5-7 pages, 7a-7d packing and editors,
          7e checks, 7f double ingredients, 7g Loading app, 7h reports, 7i backup, 7j switch, 8 recipe sheets, 9 frame.
 -->
@@ -2591,7 +2592,8 @@ const Store = (function () {
     // Every step: no "state" yet? Then write.
     const guarded = (body) => inOneStep(async (t, saveId, again) => { const s = await t.get(db.collection(OWN).doc('state')); if (s.exists) { if (again && s.data().saveId === saveId) return; throw fail('switched', 'The switch was already made in another window. Reload the page.'); } await body(t, saveId); });
     // The limit makes it a question of its own. Without it, the library answers from the list that this window is listening to, and that one can be a moment behind.
-    const readAll = async (lists) => { const out = {}; await Promise.all(Object.entries(lists).map(async ([l, name]) => { out[l] = rows(await within(30000, db.collection(name).limit(100000).get({ source: 'server' }))); })); return out; };
+    // It must not be above 10,000: the real database refuses that ("Limit value in the structured query is over the maximum value"), seen at the first try on 1 Jan 2027.
+    const readAll = async (lists) => { const out = {}; await Promise.all(Object.entries(lists).map(async ([l, name]) => { out[l] = rows(await within(30000, db.collection(name).limit(5000).get({ source: 'server' }))); })); return out; };
     const readBack = () => readAll({ ...MAIN, single: OWN });
     const originals = async () => { const d = await readAll({ ...OLD, ...NEW, overhead: 'overhead' }), { id, ...rates } = d.overhead.find((r) => r.id === 'rates') || {}; for (const k of Object.keys(d)) d[k] = named(k, d[k]); return { ...d, overhead: id ? rates : null, ...trialRecords(d.settings) }; };
     // Google allows 1,000 steps of checking per request, and does not say clearly whether that means each record or all records of one save. 200 records are well above it
